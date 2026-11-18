@@ -97,10 +97,10 @@ Two implementations of one rule can drift, so both are held to the same shared t
 
 ## Configuration both runtimes read
 
-`config/app.json` is the single file that describes the questions, their values, the alert
-thresholds, the closing windows, the morning notifications' hour and debrief factors, and the
-weekday the trend chart frames. Both runtimes read the same file: the deployed package carries it,
-and the browser fetches it from the site's own origin
+The two runtimes, the Python Lambda functions and the TypeScript app in the browser, read one
+file, `config/app.json`: the questions, their values, the alert thresholds, the closing windows,
+the morning notifications' hour and debrief factors, and the weekday the trend chart frames. The
+deployed Lambda package carries it, and the browser fetches it from the site's own origin
 ([ADR 0004](adr/0004-one-config-file-for-both-runtimes.md)).
 
 One part is lifted out at deploy time rather than read at run time — the treat-day weekday and the
