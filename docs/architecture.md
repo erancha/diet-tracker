@@ -7,8 +7,8 @@ scoring, the day's lifecycle and the scheduled jobs have their own page,
 
 **Contents:** [One body of code, several entry points](#one-body-of-code-several-entry-points) ·
 [The entry points](#the-entry-points) ·
-[Scoring lives in two languages](#scoring-lives-in-two-languages) ·
-[Configuration both sides read](#configuration-both-sides-read) · [Storage](#storage) ·
+[Scoring runs in the browser and the backend](#scoring-runs-in-the-browser-and-the-backend) ·
+[Configuration both runtimes read](#configuration-both-runtimes-read) · [Storage](#storage) ·
 [Codebase structure](#codebase-structure)
 
 Nothing in this app runs between requests. The browser holds the whole user interface; each
@@ -84,7 +84,7 @@ graph LR
   has an invocation of their own, so a slow answer delays no one else, and a crash parks that
   one user's message in a dead-letter queue instead of dropping everyone queued behind them.
 
-## Scoring lives in two languages
+## Scoring runs in the browser and the backend
 
 The meal scoring exists twice, on purpose: `src/common/derive.py` in the backend and
 `frontend/src/derive.ts` in the browser. The Python one is the authority — it re-derives a closing
@@ -95,7 +95,7 @@ Two implementations of one rule can drift, so both are held to the same shared t
 `config/derive-vectors.json`. A change to one that the other does not match fails the suite
 ([ADR 0003](adr/0003-scoring-in-both-runtimes.md)).
 
-## Configuration both sides read
+## Configuration both runtimes read
 
 `config/app.json` is the single file that describes the questions, their values, the alert
 thresholds, the closing windows, the morning notifications' hour and debrief factors, and the
@@ -112,10 +112,10 @@ depends on it.
 ## Storage
 
 Seven DynamoDB tables, each holding one kind of item under plain keys, with the user's Cognito
-`sub` leading the partition key (the chat quota appends the day to it): the day records, the
-meals, the nudge state, the weights, the chat quota, the chat history, and the messages that
-could not be delivered. There are no joins, and no table is ever scanned across users — even the
-admin listing takes its list of accounts from Cognito and then reads each user's own partition.
+`sub` leading the partition key: the day records, the meals, the nudge state, the weights, the
+chat quota, the chat history, and the messages that could not be delivered. There are no joins,
+and no table is scanned across users. [Data model](data-model.md) gives each table's keys,
+attributes, index and lifetime.
 
 ## Codebase structure
 

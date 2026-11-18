@@ -118,6 +118,7 @@ Tools for one user's data (reset, clone, demo dump) are in
 - [Design patterns](docs/design-patterns.md) — the shapes the code repeats, and what each is for
 - [Domain rules](docs/domain-rules.md) — how a meal is scored, how a day opens and closes, and
   what each reminder is for, with the exact values
+- [Data model](docs/data-model.md) — each table's keys, attributes, index and lifetime
 - [Development & deployment](docs/development.md) — local setup, tests, scripts, Telegram setup
 - [Decision records](docs/adr/) — why the app is built this way, one decision per record
 - [Knowledge base](docs/kb/) — Hebrew guides to the app and the program's terms, for the chat

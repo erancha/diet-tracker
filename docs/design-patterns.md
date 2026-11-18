@@ -108,7 +108,7 @@ the components that render it.
 was sent and can be primed to raise instead. AWS itself is faked with `moto`, so store and handler
 tests exercise the real query and condition expressions. The two scoring implementations are held
 to shared vectors, described under
-[scoring in two languages](architecture.md#scoring-lives-in-two-languages).
+[Scoring runs in the browser and the backend](architecture.md#scoring-runs-in-the-browser-and-the-backend).
 
 ## Failure surfaces where it happens
 
