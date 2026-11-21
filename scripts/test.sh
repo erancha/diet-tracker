@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# The repo's quality gate: bash -n on every script, then the backend pytest suite. The first run
+# The repo's quality gate: bash -n on every script, the check that docs/api.md names every route
+# the template declares, then the backend pytest suite. The first run
 # creates .venv at the repo root, and stops when python3 cannot create one with pip in it
 # (install python3-venv); every run installs requirements-dev.txt into it.
 #
@@ -29,6 +30,10 @@ for script in "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/lib/*.sh "$SCRIPT_DIR"/tools/*.sh
     bash -n "$script" || die "Syntax error in $script"
 done
 ok "All scripts parse."
+
+step "docs/api.md against the template's routes"
+python3 "$SCRIPT_DIR/lib/check_api_doc.py" "$APP_FOLDER" ||
+    die "docs/api.md and scripts/template.yaml disagree on the routes above; update docs/api.md"
 
 step "pytest"
 cd "$APP_FOLDER"

@@ -111,8 +111,11 @@ Tools for one user's data (reset, clone, demo dump) are in
 
 ## Details
 
-- [Feature overview](docs/features.md) — what each part of the app does, surface by surface
 - [Architecture](docs/architecture.md) — how it is put together and where each piece runs
+- [API endpoints](docs/api.md) — every route, who may call it, what it takes and its limits
+- [Workers' responsibilities and flows](docs/workers.md) — what each background function does,
+  with its limits and retries
+- [Feature overview](docs/features.md) — what each part of the app does, surface by surface
 - [Sign-in](docs/sign-in.md) — how Google sign-in through Cognito works, the Google console
   setup for a new deployment, and who may sign in
 - [Design patterns](docs/design-patterns.md) — the shapes the code repeats, and what each is for

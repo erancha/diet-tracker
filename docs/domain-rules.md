@@ -2,7 +2,8 @@
 
 This document details the rules behind the scoring that [Architecture](architecture.md)
 summarizes: how a meal is scored, how a day opens and closes, what each scheduled job sends, and
-the configuration they read, with the exact values the code uses.
+the configuration they read, with the exact values the code uses. The HTTP routes that enforce
+them are in [API endpoints](api.md).
 
 **Contents:** [Meal log and scoring](#meal-log-and-scoring) ·
 [Carb sources on a plate](#carb-sources-on-a-plate) · [Extra fruit](#extra-fruit) ·
@@ -262,24 +263,26 @@ retargeting the treat day carries the weigh-in reminder and the recap to the new
 
 ## Nudges
 
-Scheduled jobs (EventBridge Scheduler, Asia/Jerusalem) run alongside the tracker:
+Scheduled jobs, in Asia/Jerusalem time, run alongside the tracker. This section holds when each
+is due and what it decides and says; [Workers' responsibilities and flows](workers.md) details
+how they run: the schedules behind these times, the queue, the retries, delivery and failures.
 
-- **Last call** — the day's tracking reminder, fired twice in the evening, late enough that the
-  day is over in practice and still inside it, so what it asks about is the day the user is
-  living, and once more just after midnight, when it still asks about the day that ended for as
-  long as the close bound (day_close.close_until) keeps that day open. It reaches every user
-  whose day remains open, and tells one whose meals are already logged that the day awaits its
-  closing rather than its meals: everything but the water is recorded, and the tracker's close
-  button is what seals it. A day carrying no meals gets the plain record-your-meals reminder.
+- **Last call** — the day's tracking reminder, fired three times a night: at 22:30 and at 23:30,
+  late enough that the day is over in practice and still inside it, so what it asks about is the
+  day the user is living, and at 00:30, when it still asks about the day that ended for as long
+  as the close bound (`day_close.close_until`, 02:00) keeps that day open. It reaches every user
+  whose day remains open, so a day closed between two calls is not nudged again, and tells one
+  whose meals are already logged that the day awaits its closing rather than its meals:
+  everything but the water is recorded, and the tracker's close button is what seals it. A day
+  carrying no meals gets the plain record-your-meals reminder.
 - **Weekly recap** — reports seven days ending on the user's last closed day of today and
-  yesterday. It fires at midday on the weigh-in day, while that day is normally still open in the
+  yesterday. It fires at 12:00 on the weigh-in day, while that day is normally still open in the
   tracker, so the week reported ends the day before it — that day had its final chance to be closed
   that morning, at `day_close.close_until`. A user who has already closed the weighing day by noon
   has it counted in the week it ends instead; one still open would be reported as missing however
   diligent the user was. Each user's own days decide, so the same run reports one user's week
   through the weigh-in day and another's through the day before it. Either way the recap reads
-  the weigh-in morning's weight as the freshest one. Each user's recap is produced in an
-  invocation of its own, so one slow reading of a week delays no one else's email.
+  the weigh-in morning's weight as the freshest one.
 
   The email opens with one line — the week's first and last day and how many of the seven were
   closed — and under it a short table with this week's counts beside last week's: clean days,
@@ -329,10 +332,9 @@ Scheduled jobs (EventBridge Scheduler, Asia/Jerusalem) run alongside the tracker
   email's subject and body, so a reader can place the week on any surface, and a transcript
   accumulating one a week is not a column of identical rows. It lists, follows up and summarizes
   like any other chat.
-  The reading is the only part that can go missing: a deployment configuring no answering service,
-  and one that fails to answer, both still mail the findings and still leave the recap in the
-  transcript for the user to follow up themselves. It is asked outside the daily chat quota, which
-  counts the questions the user chose to spend — this one they did not ask.
+  The reading is asked outside the daily chat quota, which counts the questions the user chose to
+  spend — this one they did not ask. When it cannot be had, the findings still go out
+  ([Delivery and failures](workers.md#delivery-and-failures)).
 - **Morning notifications** — one job, fired every morning at `morning_notifications.hour`, after
   the small-hours window in which yesterday could still be closed has shut. On the treat day it
   sends the **weigh-in reminder**, a weekly prompt to step on the scale, skipped for anyone who
@@ -341,15 +343,13 @@ Scheduled jobs (EventBridge Scheduler, Asia/Jerusalem) run alongside the tracker
   the heavy-day bound times `morning_notifications.debrief.score_factor` (1.5, so 18 against the
   bound of 12), or times `treat_day_score_factor` (2) when yesterday was the treat day, whose
   treat meal is expected to cost. A day left unclosed has no record to judge and earns none. For
-  each user who earned one, the job queues a message on the app-question queue, the recap's, and
-  the consumer asks
-  the answering service on the user's behalf — one fixed question naming the day and its score
-  and asking why the fall happened and what the one step for today is, over the same recent-data
-  block a question typed in the app carries, so yesterday's meals are what it reads — then
-  stores the exchange as a chat the app wrote and mails the question with its answer. The
-  question is outside the daily chat quota, like the recap's. Without an answer there is nothing
-  to send: a service that fails to answer costs the whole debrief, logged against the user, and
-  a redriven message finds the day's chat already stored and does nothing again.
+  each user who earned one, the answering service is asked on the user's behalf — one fixed
+  question naming the day and its score and asking why the fall happened and what the one step
+  for today is, over the same recent-data block a question typed in the app carries, so
+  yesterday's meals are what it reads — and the exchange is stored as a chat the app wrote and
+  mailed, the question with its answer. The question is outside the daily chat quota, like the
+  recap's. Without an answer there is nothing to send
+  ([Delivery and failures](workers.md#delivery-and-failures)).
 
 Every job above reads its audience from the pool minus the accounts that have opted out, so one
 switch silences all of them — the unconditional weekly recap and the debrief included. The switch is

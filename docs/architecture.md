@@ -64,14 +64,14 @@ graph LR
   mail that address at all — and tells the admin someone new has joined.
 - **api** — everything the signed-in app asks for: the day being tracked, its meals, the recorded
   history, the weight log, and the admin listing. It holds the authority over what a closed day
-  may claim.
+  may claim. [API endpoints](api.md) lists its routes.
 - **chat** — kept apart from `api` because it is the one feature that spends money per use, and
   because it talks to a service outside this stack, Summaries.AI
   ([ADR 0006](adr/0006-chat-through-summaries-ai.md)). It reads its API key per request from SSM
   Parameter Store, so rotating the key needs no redeploy. Its timeout is 60 seconds, twice what
   the HTTP API holds a browser's request for, because the answering service may take that long:
   when the gateway gives up on the request, the invocation keeps waiting and stores the answer,
-  and the app reads it from the transcript.
+  and the app reads it from the transcript. [API endpoints](api.md) lists its routes too.
 - **nudge** — woken by the clock rather than by a request. It sends the day's last call and, on
   the treat-day morning, the weekly weigh-in reminder, and it queues the jobs that ask the
   answering service — the weekly recap for every user, and the morning debrief for whoever
@@ -83,6 +83,8 @@ graph LR
   user's recent data. Either way it stores the exchange as a chat and sends the email. Each user
   has an invocation of their own, so a slow answer delays no one else, and a crash parks that
   one user's message in a dead-letter queue instead of dropping everyone queued behind them.
+  [Workers' responsibilities and flows](workers.md) details both functions' schedules, limits and
+  retries.
 
 ## Scoring runs in the browser and the backend
 
