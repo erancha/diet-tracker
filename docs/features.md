@@ -16,8 +16,8 @@ rule behind it.
 
 Four habits carry the whole tracker: drinking enough water, vegetables in your meals, a short
 eating window, and few meals a day. Their Hebrew initials spell שכפ"צ, the prefix every question
-in the app carries, and a table at the foot of the signed-out page lists them with their daily
-targets.
+in the app carries, and the details the signed-out page opens under its pitch list them with
+their daily targets.
 
 Three of the four are answered by the meal log itself — vegetable meals, eating window and meal
 count are read off the recorded meals rather than asked. Water is the one meals cannot answer, so

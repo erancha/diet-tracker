@@ -96,3 +96,9 @@ Two lists apply, and an address must pass both.
 
 `ADMIN_EMAIL` in `params.sh` receives a mail about each new account, and refused people see it as
 the address to ask for access.
+
+For a visitor wary of signing in with a Google account, the signed-out landing page explains it:
+a "למה להתחבר עם Google?" toggle under the sign-in button opens a panel saying that Google
+approves the sign-in and passes the app only who the person is, that the app can be disconnected
+in the Google account's settings, that the app stores no password, and that Google's two-step
+verification guards the sign-in. It ends with a link to Google's own help page.

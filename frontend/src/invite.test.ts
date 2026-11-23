@@ -36,6 +36,15 @@ describe("whatsAppInviteUrl", () => {
     expect(text.split("\n").at(-1)).toBe(window.location.origin);
   });
 
+  it("separates its paragraphs by an empty line, the address right under the last", () => {
+    const text = decodedText(whatsAppInviteUrl(false));
+
+    const paragraphs = text.split("\n\n");
+    expect(paragraphs.length).toBeGreaterThan(2);
+    for (const paragraph of paragraphs.slice(0, -1)) expect(paragraph).not.toContain("\n");
+    expect(paragraphs.at(-1)!.split("\n")).toHaveLength(2);
+  });
+
   it("sets the sign-up call apart from the pitch with a blank line", () => {
     const lines = decodedText(whatsAppInviteUrl(false)).split("\n");
 

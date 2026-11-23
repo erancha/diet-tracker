@@ -1,22 +1,45 @@
 /**
- * Signed-out screen: a condensed pitch over the sign-in button, and a "יותר" toggle that swaps in
- * the full summary with a שכפ"צ reference table below it.
- * The full summary's bullets mirror the root README's overview and must stay aligned with it. The
- * carb score, which serves no שכפ"צ principle, keeps a bullet of its own.
+ * The signed-out screen, laid out like every Google sign-in landing page of this author's apps
+ * (the shared styles/landing.css): one card holding the tab's icon, the app name, a tagline and
+ * the running build, a short pitch and three numbered steps, a "יותר" toggle that adds the details,
+ * and the sign-in button with its explanation; under the card, links to the demo, a WhatsApp
+ * invite and the source. The details carry the four שכפ"צ habits with their daily targets.
  */
 import { useState } from "react";
+import type { ReactNode } from "react";
+import { APP_TITLE } from "../appTitle";
 import { whatsAppInviteUrl } from "../invite";
-import { AppHeading } from "./AppHeading";
+import { SignInReasons } from "./SignInReasons";
 
-// Ties the intro's link to the table it jumps to, so neither can drift from the other.
-const PRINCIPLES_ID = "landing-principles";
-// The carb-grade ladder, published beside the app from frontend/public. The summary already names
-// the score, so the grades hang off that name rather than a link line of their own.
+// The carb-grade ladder, published beside the app from frontend/public.
 const CARB_GRADES_PATH = "carb-grades.html";
-// The animated walkthrough, published beside the app from the same directory. It is the one place
-// a visitor can see the app work before deciding whether to sign in, so it leads the footer links.
-const WALKTHROUGH_PATH = "demo.html";
-const WALKTHROUGH_HINT = "ניתן להאט את ההדגמה; מומלץ לראות במסך מחשב";
+// The animated walkthrough, published beside the app from the same directory.
+const DEMO_PATH = "demo.html";
+const DEMO_HINT = "ניתן להאט את ההדגמה; מומלץ לראות במסך מחשב";
+const SOURCE_URL = "https://github.com/erancha/diet-tracker";
+const DEMO_MARK = "▶️";
+const INVITE_MARK = "💬";
+
+const STEPS: { title: string; text: string }[] = [
+  {
+    title: "רושמים כל ארוחה כשאוכלים אותה",
+    text: "מקור הפחמימות והכמות, ירקות ותוספות. לא סופרים קלוריות.",
+  },
+  {
+    title: "סוגרים את היום",
+    text: "שלושה מההרגלים נקראים מהרישום עצמו, ולכן בסוף היום מוסיפים רק כמה מים שתיתם.",
+  },
+  {
+    title: "רואים את ההתקדמות",
+    text: "ציון יומי (נמוך = טוב), גרף של עשרת הימים האחרונים ומעקב משקל שבועי מול היעד.",
+  },
+];
+
+/** An emoji before a link's words, kept out of the link's accessible name and its underline. */
+function LinkMark({ mark }: { mark: string }) {
+  return <span className="link-mark" aria-hidden="true">{mark}</span>;
+}
+
 export function Landing({ onSignIn, chatAvailable }: {
   onSignIn: () => void;
   // Whether this deployment configures the service answering the in-app chat. The landing page
@@ -24,125 +47,101 @@ export function Landing({ onSignIn, chatAvailable }: {
   chatAvailable: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const signInButton = (
-    <button type="button" className="secondary landing-sign-in" onClick={onSignIn}>
-      <span className="landing-sign-in-mark" aria-hidden="true">G</span>
-      התחברות עם Google
-    </button>
-  );
-  const toggleButton = (
-    <button type="button" className="disclosure more-toggle" aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}>
-      {expanded ? "פחות" : "יותר"}
-    </button>
-  );
-  // The replay opens at double speed and draws a phone on a workbench, so the walkthrough's
-  // tooltip says both before the click. A visitor is not the developer, so the invite always
-  // speaks as a received recommendation.
-  const footerLinks = (
-    <footer className="landing-links">
-      <a href={WALKTHROUGH_PATH} target="_blank" rel="noreferrer" title={WALKTHROUGH_HINT}>
-        הדגמה
-      </a>
-      <a href={whatsAppInviteUrl(false)} target="_blank" rel="noreferrer">
-        הזמנת חברים ב-WhatsApp
-      </a>
-      <a href="https://github.com/erancha/diet-tracker" target="_blank" rel="noreferrer">
-        קוד המקור ב-GitHub
-      </a>
-    </footer>
-  );
-  if (!expanded) {
-    return (
-      <main className="landing landing-brief">
-        {/* In both views the pitch and the sign-in button share one card, drawn on the same surface
-            as the signed-in page's sections; the reference table and the footer links stay on the
-            page below it. */}
-        <div className="landing-card">
-          <AppHeading showVersion />
-          {/* Each habit's bold initial spells the acronym in place, the way the full view's table
-              opens its rows. */}
-          <p className="landing-condensed">
-            מעקב תזונה <strong>בלי לספור קלוריות</strong>: רושמים תיאור <strong>כללי</strong> של כל ארוחה,
-            והאפליקציה עוזרת לשמור על <strong>ארבעה הרגלים פשוטים</strong> — שכפ"צ (<strong>ש</strong>תיה,{" "}
-            <strong>כ</strong>מות ירקות, <strong>פ</strong>תיחת חלון אכילה, <strong>צ</strong>מצום ארוחות).
-          </p>
-          {chatAvailable && (
-            <p className="landing-condensed">
-              יש גם <strong>עוזר AI</strong> — צ'אט בתוך האפליקציה שעונה על שאלות על התוכנית (ישירות מתוך מסמכי
-              המקור שלה), איך להשתמש באפליקציה, וממליץ <strong>מה לאכול בארוחה הבאה</strong>.
-              <br />
-              ניתן לשתף צ'אט עם כל המשתמשים, ולקרוא צ'אטים שאחרים <strong>שיתפו</strong> עם כולם.
-            </p>
-          )}
-          <p className="landing-condensed">
-            וההתקדמות נראית לעין: <strong>גרפים</strong> לאורך זמן ו<strong>מעקב משקל</strong> שבועי מול היעד.
-          </p>
-          {toggleButton}
-          {signInButton}
-        </div>
-        {footerLinks}
-      </main>
-    );
-  }
+  // Opening the sign-in explanation folds the details back, so one subject is open at a time.
+  const foldOnExplain = (event: { target: EventTarget }) => {
+    const toggle = (event.target as Element).closest(".sign-in-why");
+    if (toggle?.getAttribute("aria-expanded") === "false") setExpanded(false);
+  };
+  const [explained, setExplained] = useState(false);
+  const pitch: ReactNode[] = [
+    <>
+      <strong>ארבעה הרגלים פשוטים, שכפ"צ:</strong> <strong>ש</strong>תיה, <strong>כ</strong>מות
+      ירקות, <strong>פ</strong>תיחת חלון אכילה ו<strong>צ</strong>מצום ארוחות. האפליקציה עוזרת
+      לשמור עליהם יום אחרי יום.
+    </>,
+    ...(chatAvailable
+      ? [
+        <>
+          <strong>עוזר AI בתוך האפליקציה</strong> עונה על שאלות על התוכנית ישירות ממסמכי המקור
+          שלה, וממליץ מה לאכול בארוחה הבאה.
+        </>,
+      ]
+      : []),
+    <>
+      <strong>האפליקציה שומרת עליכם בתלם:</strong> תזכורת במייל כשיום לא נסגר, ותזכורת לשקילה
+      השבועית.
+    </>,
+  ];
+  const details: ReactNode[] = [
+    <>
+      היעדים היומיים: <strong>ש</strong>תיית מים, 2.5 ליטר ומעלה; <strong>כ</strong>מות ירקות,
+      בשתי ארוחות לפחות; <strong>פ</strong>תיחת חלון אכילה, עד 12 שעות מהארוחה הראשונה ועד
+      האחרונה; <strong>צ</strong>מצום ארוחות, 2-3 ארוחות בלי נשנושים ביניהן.
+    </>,
+    <>
+      הציון היומי הוא סכום הנקודות של הארוחות, לפי דרגת ה
+      <a href={CARB_GRADES_PATH} target="_blank" rel="noreferrer">פחמימות / קמחים / סוכרים</a>
+      {" "}של כל ארוחה והתוספות שלה.
+    </>,
+    <>אפשר להשלים את יום אתמול גם אחרי חצות.</>,
+    <>
+      התזכורות מגיעות במייל (כדאי לוודא שהן לא נוחתות בספאם), ואם רוצים גם בטלגרם: תזכורת כשיום
+      חסר, תזכורת שקילה שבועית וסיכום שבועי.
+    </>,
+    ...(chatAvailable
+      ? [<>אפשר לשתף צ'אט עם כל המשתמשים, ולקרוא צ'אטים שאחרים שיתפו עם כולם.</>]
+      : []),
+  ];
   return (
     <main className="landing">
-      <div className="landing-card">
-        <AppHeading showVersion />
-        <p className="landing-intro">
-          אפליקציית SaaS חינמית — יומן ארוחות יומי שעוזר לשמור על הרגלי אכילה בריאים לאורך זמן.
-          לא סופרים קלוריות, אלא בוחנים את אופי כל ארוחה ואת המרווחים ביניהן, לפי ארבעת עקרונות
-          השכפ"צ (<a href={`#${PRINCIPLES_ID}`}>ראה את הטבלה שבסוף העמוד</a>):
-        </p>
-        <ul className="landing-summary">
-          <li>
-            כל ארוחה נרשמת כשהיא נאכלת, ואפשר להשלים את יום אתמול גם אחרי חצות. מהרישום נגזרים
-            שלושה מארבעת עקרונות השכפ"צ: כמות הירקות, חלון האכילה ומספר הארוחות.
-          </li>
-          <li>
-            שתיית המים היא העיקרון הרביעי, היחיד שאינו נגזר מהיומן, ולכן יום שתועד במלואו נסגר
-            בשאלון סיכום היום עם מילוי כמות המים בלבד.
-          </li>
-          <li>
-            מעבר לשכפ"צ, מהרישום מחושב גם ציון יומי: סכום הנקודות של כל הארוחות, לפי דרגת{" "}
-            <a href={CARB_GRADES_PATH} target="_blank" rel="noreferrer">פחמימות / קמחים / סוכרים</a>
-            {" "}של כל ארוחה והתוספות שלה (נמוך = טוב).
-          </li>
-          <li>
-            גרף משקל שבועי: שקילה מול משקל יעד.
-          </li>
-          <li>
-            תזכורות והתראות נשלחות במייל (מומלץ לוודא שהן לא מגיעות לתיקיית הספאם), ואופציונלית
-            גם בטלגרם: תזכורת כשדיווח של יום חסר, תזכורת שקילה שבועית וסיכום שבועי.
-          </li>
-          {chatAvailable && (
-            <li>
-              שאלות על עקרונות התוכנית נענות בצ'אט בתוך האפליקציה, מתוך מסמכי המקור של התוכנית;
-              ניתן לשתף צ'אט עם כל המשתמשים, וצ'אטים שמשתמשים אחרים שיתפו עם כולם פתוחים לקריאה.
+      <div className="landing-card" onClick={foldOnExplain}>
+        <h1 className="app-heading">
+          {/* The same file as the tab's icon, so the two cannot drift apart; decorative. */}
+          <img className="app-icon" src="favicon.svg" alt="" /> {APP_TITLE}
+        </h1>
+        {/* Siblings of the heading, so the heading's accessible name stays the bare title. */}
+        <p className="app-tagline">יומן ארוחות בלי ספירת קלוריות</p>
+        <p className="app-version">גירסה {__APP_VERSION__}, {__APP_COMMIT_DATE__}</p>
+        {pitch.map((line, i) => <p key={i} className="landing-pitch">{line}</p>)}
+        <ol className="landing-steps">
+          {STEPS.map((step) => (
+            <li key={step.title}>
+              <span><strong>{step.title}</strong>: {step.text}</span>
             </li>
-          )}
-        </ul>
-        {toggleButton}
-        {signInButton}
+          ))}
+        </ol>
+        {expanded && (
+          <ul className="landing-details">
+            {details.map((detail, i) => <li key={i}>{detail}</li>)}
+          </ul>
+        )}
+        <button type="button" className="landing-more" aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}>
+          {expanded ? "פחות" : "יותר"}
+        </button>
+        {/* While the explanation of signing in with Google is open, the sign-in area is framed as
+            one panel, so the text about Google reads apart from the pitch above it. */}
+        <div className={explained ? "sign-in sign-in-open" : "sign-in"}>
+          <button type="button" className="sign-in-button" onClick={onSignIn}>
+            <span className="sign-in-mark" aria-hidden="true">G</span>
+            התחברות עם Google
+          </button>
+          <SignInReasons open={explained} onOpenChange={setExplained} />
+        </div>
       </div>
-      {/* The reference table sits on a card of its own, the way the day log holds its history
-          table, so the two blocks close at the same edges and corners. */}
-      <div className="landing-card landing-reference">
-        {/* Each principle's bold initial opens its row, so the acronym reads down the first column. */}
-        <table className="landing-principles" id={PRINCIPLES_ID}>
-          <caption>שכפ"צ - העקרונות המרכזיים של המעקב</caption>
-          <thead>
-            <tr><th>העיקרון</th><th>היעד היומי</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><strong>ש</strong>תיית מים</td><td>2.5 ליטר ומעלה</td></tr>
-            <tr><td><strong>כ</strong>מות ירקות</td><td>ירקות בשתי ארוחות לפחות</td></tr>
-            <tr><td><strong>פ</strong>תיחת חלון אכילה</td><td>עד 12 שעות מהארוחה הראשונה ועד האחרונה</td></tr>
-            <tr><td><strong>צ</strong>מצום מספר ארוחות</td><td>2-3 ארוחות, בלי נשנושים ביניהן</td></tr>
-          </tbody>
-        </table>
-      </div>
-      {footerLinks}
+      <footer className="landing-links">
+        {/* The demo is this site's own page: its tab keeps the tie to this one. */}
+        <a href={DEMO_PATH} target="_blank" rel="opener" title={DEMO_HINT}>
+          <LinkMark mark={DEMO_MARK} />
+          הדגמה
+        </a>
+        {/* A visitor is not the developer, so the invite speaks as a received recommendation. */}
+        <a href={whatsAppInviteUrl(false)} target="_blank" rel="noreferrer">
+          <LinkMark mark={INVITE_MARK} />
+          הזמנת חברים ב-WhatsApp
+        </a>
+        <a href={SOURCE_URL} target="_blank" rel="noreferrer">קוד המקור ב-GitHub</a>
+      </footer>
     </main>
   );
 }
