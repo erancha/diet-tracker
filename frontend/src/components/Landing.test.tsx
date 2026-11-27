@@ -22,14 +22,13 @@ describe("Landing", () => {
     );
   });
 
-  it("pitches the four habits, the chat and the reminders, then three numbered steps", () => {
+  it("pitches the four habits with their reminders, then the chat, then three numbered steps", () => {
     const { container } = render(<Landing onSignIn={() => {}} chatAvailable />);
 
     const pitch = [...container.querySelectorAll(".landing-pitch")];
-    expect(pitch).toHaveLength(3);
-    expect(pitch[0]).toHaveTextContent(/שכפ"צ/);
+    expect(pitch).toHaveLength(2);
+    expect(pitch[0]).toHaveTextContent(/שכפ"צ.*עם תזכורת במייל כשיום לא נסגר ולשקילה השבועית\./);
     expect(pitch[1]).toHaveTextContent(/מה לאכול בארוחה הבאה/);
-    expect(pitch[2]).toHaveTextContent(/תזכורת במייל/);
     const steps = [...container.querySelectorAll(".landing-steps > li")];
     expect(steps.map((step) => step.querySelector("strong")?.textContent)).toEqual([
       "רושמים כל ארוחה כשאוכלים אותה",
@@ -41,7 +40,7 @@ describe("Landing", () => {
   it("withholds the chat where no answering service is configured", async () => {
     const { container } = render(<Landing onSignIn={() => {}} chatAvailable={false} />);
 
-    expect(container.querySelectorAll(".landing-pitch")).toHaveLength(2);
+    expect(container.querySelectorAll(".landing-pitch")).toHaveLength(1);
     expect(screen.queryByText(/עוזר AI/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "יותר" }));

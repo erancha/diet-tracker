@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { APP_TITLE } from "../appTitle";
 import { whatsAppInviteUrl } from "../invite";
+import { demoFlashClass } from "./demoFlash";
 import { SignInReasons } from "./SignInReasons";
 
 // The carb-grade ladder, published beside the app from frontend/public.
@@ -57,7 +58,7 @@ export function Landing({ onSignIn, chatAvailable }: {
     <>
       <strong>ארבעה הרגלים פשוטים, שכפ"צ:</strong> <strong>ש</strong>תיה, <strong>כ</strong>מות
       ירקות, <strong>פ</strong>תיחת חלון אכילה ו<strong>צ</strong>מצום ארוחות. האפליקציה עוזרת
-      לשמור עליהם יום אחרי יום.
+      לשמור עליהם יום אחרי יום, <strong>עם תזכורת במייל</strong> כשיום לא נסגר ולשקילה השבועית.
     </>,
     ...(chatAvailable
       ? [
@@ -67,10 +68,6 @@ export function Landing({ onSignIn, chatAvailable }: {
         </>,
       ]
       : []),
-    <>
-      <strong>האפליקציה שומרת עליכם בתלם:</strong> תזכורת במייל כשיום לא נסגר, ותזכורת לשקילה
-      השבועית.
-    </>,
   ];
   const details: ReactNode[] = [
     <>
@@ -131,7 +128,8 @@ export function Landing({ onSignIn, chatAvailable }: {
       </div>
       <footer className="landing-links">
         {/* The demo is this site's own page: its tab keeps the tie to this one. */}
-        <a href={DEMO_PATH} target="_blank" rel="opener" title={DEMO_HINT}>
+        <a href={DEMO_PATH} className={demoFlashClass()} target="_blank" rel="opener"
+           title={DEMO_HINT}>
           <LinkMark mark={DEMO_MARK} />
           הדגמה
         </a>
