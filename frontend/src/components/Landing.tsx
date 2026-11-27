@@ -97,7 +97,7 @@ export function Landing({ onSignIn, chatAvailable }: {
           <img className="app-icon" src="favicon.svg" alt="" /> {APP_TITLE}
         </h1>
         {/* Siblings of the heading, so the heading's accessible name stays the bare title. */}
-        <p className="app-tagline">יומן ארוחות בלי ספירת קלוריות</p>
+        <p className="app-tagline landing-flash">יומן ארוחות בלי ספירת קלוריות</p>
         <p className="app-version">גירסה {__APP_VERSION__}, {__APP_COMMIT_DATE__}</p>
         {pitch.map((line, i) => <p key={i} className="landing-pitch">{line}</p>)}
         <ol className="landing-steps">
@@ -112,7 +112,7 @@ export function Landing({ onSignIn, chatAvailable }: {
             {details.map((detail, i) => <li key={i}>{detail}</li>)}
           </ul>
         )}
-        <button type="button" className="landing-more" aria-expanded={expanded}
+        <button type="button" className="landing-more landing-flash" aria-expanded={expanded}
                 onClick={() => setExpanded(!expanded)}>
           {expanded ? "פחות" : "יותר"}
         </button>
@@ -128,7 +128,7 @@ export function Landing({ onSignIn, chatAvailable }: {
       </div>
       <footer className="landing-links">
         {/* The demo is this site's own page: its tab keeps the tie to this one. */}
-        <a href={DEMO_PATH} className={demoFlashClass()} target="_blank" rel="opener"
+        <a href={DEMO_PATH} className={`landing-flash ${demoFlashClass() ?? ""}`} target="_blank" rel="opener"
            title={DEMO_HINT}>
           <LinkMark mark={DEMO_MARK} />
           הדגמה
