@@ -4,7 +4,7 @@ import { carbsScales, deriveDay, offeredPortions } from "../derive";
 import { mayDiscardEdits } from "../edits";
 import { isViolating } from "../violations";
 import type { CarbSource, DayPayload, Meal, MealAddition, NewMeal, Question,
-              Questionnaire, ScaleOption, TreatDaySettings } from "../types";
+              Questionnaire, ScaleOption, TreatDaySettings, WaterTarget } from "../types";
 import { ChoiceFieldset } from "./ChoiceFieldset";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { DayDashboard } from "./DayDashboard";
@@ -55,7 +55,7 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
                              mealGapHours, maxMealsPerDay, closeMinWindowHours, closeFrom, highlightCloseFrom, stretchesUntil,
                              onAddMeal,
                              onUpdateMeal, onDeleteMeal, deletingMealId, savingMeal, onCloseDay,
-                             waterAmountsCc, onAddWater, onDeleteWater, waterPending,
+                             waterAmountsCc, waterTarget, onAddWater, onDeleteWater, waterPending,
                              onReopenDay, onRecommend, suggestBeforeHours }: {
   questionnaire: Questionnaire;
   // The weekday whose breaches the dashboard paints softer.
@@ -102,6 +102,8 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
   onCloseDay: (answers: Record<string, number>) => void;
   // The amounts, in cc, one tap of the water control records (app.json's water.amounts_cc).
   waterAmountsCc: number[];
+  // The day's water target (app.json's water.target).
+  waterTarget: WaterTarget;
   onAddWater: (cc: number) => void;
   onDeleteWater: (id: string) => void;
   // True while a water recording or deletion is still round-tripping into the day.
@@ -593,7 +595,8 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
                             {/* A closed day holds its water answer already, so only an open
                                 day takes more. */}
                             {!closed && !breakdownShown && (
-                              <WaterLog amountsCc={waterAmountsCc} entries={day.water.entries}
+                              <WaterLog amountsCc={waterAmountsCc} target={waterTarget} isToday={isToday}
+                                        entries={day.water.entries}
                                         totalCc={day.water.total_cc} onAdd={onAddWater}
                                         onDelete={onDeleteWater} pending={waterPending} />
                             )}

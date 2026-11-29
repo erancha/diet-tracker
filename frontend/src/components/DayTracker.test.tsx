@@ -72,9 +72,9 @@ const HIGHLIGHT_FROM = "22:00";
 // with a quiet toggle, however old the day fixture's meals are.
 const NO_NUDGE_GAP_HOURS = Infinity;
 
-// The water control's props for cases not about it: the app's own amounts, and nothing recorded
-// or under way.
-const WATER_PROPS = { waterAmountsCc: [200, 300, 400, 500], onAddWater: () => {}, onDeleteWater: () => {},
+// The water control's props for cases not about it: the app's own amounts and target, and
+// nothing recorded or under way.
+const WATER_PROPS = { waterAmountsCc: [200, 300, 400, 500], waterTarget: { cc: 3000, start: "09:00", end: "21:00" }, onAddWater: () => {}, onDeleteWater: () => {},
                       waterPending: false };
 
 // Higher than any fixture day's meal list, so cases not about the daily cap never fold the

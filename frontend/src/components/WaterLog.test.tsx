@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WaterLog } from "./WaterLog";
+import { WaterLog, expectedWaterCc } from "./WaterLog";
 
 const AMOUNTS = [200, 300, 400, 500];
+const TARGET = { cc: 3000, start: "09:00", end: "21:00" };
 const ENTRIES = [
   { id: "a", at: "2026-08-20T09:40:00+03:00", cc: 500 },
   { id: "b", at: "2026-08-20T13:15:00+03:00", cc: 330 },
@@ -11,7 +12,7 @@ const ENTRIES = [
 afterEach(cleanup);
 
 function renderLog(overrides: Partial<Parameters<typeof WaterLog>[0]> = {}) {
-  const props = { amountsCc: AMOUNTS, entries: ENTRIES, totalCc: 830, onAdd: vi.fn(),
+  const props = { amountsCc: AMOUNTS, target: TARGET, isToday: true, entries: ENTRIES, totalCc: 830, onAdd: vi.fn(),
                   onDelete: vi.fn(), pending: false, ...overrides };
   render(<WaterLog {...props} />);
   return props;
@@ -27,7 +28,7 @@ const openList = () => {
 describe("WaterLog", () => {
   it("shows the total in litres to one decimal beside the icon", () => {
     renderLog({ totalCc: 1230 });
-    expect(toggle()).toHaveTextContent("1.2");
+    expect(toggle()).toHaveTextContent("1.2 ל׳");
   });
 
   it("shows no figure while nothing is recorded", () => {
@@ -93,5 +94,66 @@ describe("WaterLog", () => {
     openBar();
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole("button", { name: "500" })).toBeNull();
+  });
+});
+
+describe("expectedWaterCc", () => {
+  const at = (hhmm: string) => new Date(`2026-08-20T${hhmm}:00`);
+
+  it("expects nothing before the start hour", () => {
+    expect(expectedWaterCc(at("08:59"), true, TARGET)).toBe(0);
+  });
+
+  it("expects the elapsed share of the span: a quarter of 3 litres at 12:00", () => {
+    expect(expectedWaterCc(at("12:00"), true, TARGET)).toBe(750);
+  });
+
+  it("grows the expectation by the minute between hours", () => {
+    expect(expectedWaterCc(at("12:30"), true, TARGET)).toBe(875);
+  });
+
+  it("expects the whole target from the end hour", () => {
+    expect(expectedWaterCc(at("23:00"), true, TARGET)).toBe(3000);
+  });
+
+  it("holds an earlier open day to the whole target whatever the clock", () => {
+    expect(expectedWaterCc(at("01:00"), false, TARGET)).toBe(3000);
+  });
+});
+
+describe("WaterLog against the target", () => {
+  // An earlier open day expects the whole 3000 cc, so the clock does not move the figures.
+  it("paints the toggle and the bar's gap red while behind", () => {
+    renderLog({ isToday: false, totalCc: 2650 });
+    expect(toggle()).toHaveClass("behind");
+    openBar();
+    const gap = screen.getByLabelText("הפרש מהיעד");
+    expect(gap).toHaveTextContent("−350 סמ״ק");
+    expect(gap).toHaveClass("behind");
+  });
+
+  it("paints the bar's gap green with a plus sign once the target is met", () => {
+    renderLog({ isToday: false, totalCc: 3200 });
+    expect(toggle()).not.toHaveClass("behind");
+    openBar();
+    const gap = screen.getByLabelText("הפרש מהיעד");
+    expect(gap).toHaveTextContent("+200 סמ״ק");
+    expect(gap).toHaveClass("ahead");
+  });
+});
+
+describe("WaterLog over time", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("moves the gap as the minutes pass", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(new Date("2026-08-20T12:00:00"));
+    renderLog({ totalCc: 750 });
+    openBar();
+    const gap = () => screen.getByLabelText("הפרש מהיעד");
+    expect(gap()).toHaveTextContent("+0 סמ״ק");
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(gap()).toHaveTextContent("−4 סמ״ק");
+    expect(toggle()).toHaveClass("behind");
   });
 });

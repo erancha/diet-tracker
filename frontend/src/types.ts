@@ -144,6 +144,16 @@ export interface WaterSettings {
   // The amounts, in cc, the tracker's water control offers, in display order; the API accepts
   // exactly these.
   amounts_cc: number[];
+  target: WaterTarget;
+}
+
+// The day's water target. The amount a day should hold by a given minute grows evenly from
+// nothing at start to cc at end, both zero-padded "HH:MM" wall-clock times; the water control
+// measures the day's recorded total against it.
+export interface WaterTarget {
+  cc: number;
+  start: string;
+  end: string;
 }
 
 // Small-hours grace bounds for the previous day, zero-padded "HH:MM" wall-clock times mirroring

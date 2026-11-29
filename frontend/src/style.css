@@ -655,6 +655,7 @@ main:not(.intro-0, .intro-1, .intro-2, .intro-3, .intro-4) .weight .section-togg
    the row wraps, the card opens toward the page's middle and stays on a phone's screen. */
 .water-log { align-self: center; }
 .water-toggle { align-items: center; gap: 0.2rem; --btn-fg: #1976d2; }
+.water-toggle.behind { --btn-fg: var(--danger); }
 .water-toggle[aria-expanded="true"]:not(:disabled) { --btn-bg: #dfe4e6; }
 .water-total { font-size: calc(1rem - 2px); font-weight: 700; }
 .water-panel {
@@ -664,6 +665,9 @@ main:not(.intro-0, .intro-1, .intro-2, .intro-3, .intro-4) .weight .section-togg
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.13);
 }
 .water-bar { display: flex; align-items: center; gap: 0.4rem; }
+.water-gap { font-size: calc(1rem - 2px); font-weight: 700; }
+.water-gap.behind { color: var(--danger); }
+.water-gap.ahead { color: var(--accent); }
 .water-entries { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid;
                  grid-template-columns: repeat(3, max-content); column-gap: 1rem;
                  font-size: calc(1rem - 2px); }

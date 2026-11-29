@@ -408,6 +408,7 @@ export function App({ email, api, firstMealHour, mealGapHours, isAdmin, isDev, c
             savingMeal={mealMutation.isPending || updateMealMutation.isPending}
             onCloseDay={(answers) => submitMutation.mutate({ answers, date: activeDay.date })}
             waterAmountsCc={configQuery.data.water.amounts_cc}
+            waterTarget={configQuery.data.water.target}
             onAddWater={(cc) => addWaterMutation.mutate({ date: activeDay.date, cc })}
             onDeleteWater={(id) => deleteWaterMutation.mutate({ date: activeDay.date, id })}
             // Pending covers the days refetch too — onSuccess returns the invalidation promise —

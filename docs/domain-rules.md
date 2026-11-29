@@ -264,7 +264,10 @@ Its `morning_notifications` element holds the hour the morning job fires at — 
 reminder declares no hour or weekday of its own, and the loader rejects a `weigh_in` element
 under `weight`, so neither can be stated twice — and, under `debrief`, the two factors of the
 heavy-day bound at which yesterday earns its debrief, on an ordinary day and on the treat day.
-Its `water` element holds the amounts, in cc, one tap of the tracker's water control records.
+Its `water` element holds the amounts, in cc, one tap of the tracker's water control records,
+and the `target`: a daily total in cc with a start and an end hour. The amount a day should hold
+by a given minute grows evenly from nothing at the start hour to the total at the end hour; the
+frontend alone measures the recorded total against it.
 Its `weight` element holds the chart's opening span and the kilogram bounds both the API and the
 frontend input constrain to. Like `chat`, the `treat_day` element is read by the frontend straight
 from the file; unlike it, the nudge Lambda reads it too.

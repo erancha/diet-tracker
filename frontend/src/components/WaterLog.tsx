@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { clockTimeOf } from "../dates";
-import type { WaterEntry } from "../types";
+import { clockTimeOf, minutesOfDay } from "../dates";
+import type { WaterEntry, WaterTarget } from "../types";
 import { Icon } from "./Icon";
 
 // The tracker's water control: a toggle showing the day's recorded total, a bar of the amounts
 // one tap records, and the day's entries behind the bar's list control, each deletable.
 // Recording is optional; the total it builds is what the close's water answer may not go below.
-export function WaterLog({ amountsCc, entries, totalCc, onAdd, onDelete, pending }: {
+// The total is measured against the day's target: the toggle turns red while it trails the amount
+// expected by the current minute, and the bar opens with the gap in cc.
+export function WaterLog({ amountsCc, target, isToday, entries, totalCc, onAdd, onDelete,
+                           pending }: {
   // The amounts the bar offers, in cc (app.json's water.amounts_cc).
   amountsCc: number[];
+  target: WaterTarget;
+  // An earlier day still open is held to the full target.
+  isToday: boolean;
   entries: WaterEntry[];
   totalCc: number;
   onAdd: (cc: number) => void;
@@ -35,17 +41,30 @@ export function WaterLog({ amountsCc, entries, totalCc, onAdd, onDelete, pending
     };
   }, [open]);
 
+  // The expected amount grows by the minute, so the control redraws on that beat.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const gapCc = totalCc - expectedWaterCc(now, isToday, target);
+  const behind = gapCc < 0;
   return (
     <div className="water-log" ref={root}>
-      <button type="button" className="glyph water-toggle" aria-label="רישום שתיה"
+      <button type="button" className={`glyph water-toggle${behind ? " behind" : ""}`}
+              aria-label={behind ? "רישום שתיה, מתחת ליעד" : "רישום שתיה"}
               aria-expanded={open !== "closed"}
               onClick={() => setOpen(open === "closed" ? "bar" : "closed")}>
         <Icon name="water" />
-        {totalCc > 0 && <span className="water-total">{(totalCc / 1000).toFixed(1)}</span>}
+        {totalCc > 0 && <span className="water-total">{(totalCc / 1000).toFixed(1)} ל׳</span>}
       </button>
       {open !== "closed" && (
         <div className="water-panel">
           <div className="water-bar" role="group" aria-label="כמות בסמ״ק">
+            <span className={`water-gap ${behind ? "behind" : "ahead"}`}
+                  aria-label="הפרש מהיעד">
+              <bdi>{behind ? "−" : "+"}{Math.abs(gapCc)}</bdi> סמ״ק
+            </span>
             {amountsCc.map((cc) => (
               <button key={cc} type="button" className="secondary compact" disabled={pending}
                       onClick={() => { onAdd(cc); setOpen("closed"); }}>
@@ -78,4 +97,14 @@ export function WaterLog({ amountsCc, entries, totalCc, onAdd, onDelete, pending
       )}
     </div>
   );
+}
+
+// The cc the day's total should have reached by now, rounded to the cc: none before start, all of
+// the target from end, and in between in proportion to the minutes elapsed. An earlier day is
+// past its end whatever the clock reads.
+export function expectedWaterCc(now: Date, isToday: boolean, target: WaterTarget): number {
+  const start = minutesOfDay(target.start);
+  const elapsed = isToday ? now.getHours() * 60 + now.getMinutes() - start : Infinity;
+  const share = Math.min(Math.max(elapsed / (minutesOfDay(target.end) - start), 0), 1);
+  return Math.round(target.cc * share);
 }
