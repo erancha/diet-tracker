@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { signInCrossedDays } from "./signInBreach";
 import type { Day, DayPayload, HistoryResponse, Question, Questionnaire } from "./types";
+import { noWater } from "./test-fixtures";
 
 const question = (id: string): Question =>
   ({ id, type: "single", text: id, choices: [] });
@@ -23,7 +24,7 @@ const questionnaire: Questionnaire = {
 const CLEAN_ANSWERS = { carbs: 6, meals: 3, eating_window: 8, drinking: 3, vegetables: 2 };
 
 const open = (date: string, figures: Partial<DayPayload["derived"]> = {}): DayPayload =>
-  ({ date, meals: [], derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0, ...figures } });
+  ({ date, meals: [], derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0, ...figures }, water: noWater });
 
 const closed = (date: string, answers: Record<string, number> = {}): Day =>
   ({ date, answers: { ...CLEAN_ANSWERS, ...answers }, excluded: 0 });

@@ -10,24 +10,34 @@ in [Nudges](domain-rules.md#nudges). The routes a request does wait on are in
 
 ## The nudge function
 
-`NudgeFunction` (`handlers/nudge.handler` in `src/handlers/nudge.py`) is invoked by five
+`NudgeFunction` (`handlers/nudge.handler` in `src/handlers/nudge.py`) is invoked by six
 EventBridge Scheduler schedules, each with no flexible window and each naming its job as
 `{"job": ...}`. [Nudges](domain-rules.md#nudges) gives the time each job is due at:
 
 - `EarlyCallSchedule`, `LastCallSchedule` and `AfterMidnightCallSchedule` each name `last_call`,
   one schedule per call of the night.
+- `AutoCloseSchedule` names `auto_close`, daily at the minute and hour the stack's
+  `CloseUntilCron` parameter holds (`0 2` by default, which is 02:00).
 - `WeeklySchedule` names `weekly`, on the weekday the stack's `TreatDayWeekday` parameter holds
   (`FRI` by default).
 - `MorningSchedule` names `morning_notifications`, daily at the hour the stack's `MorningHour`
   parameter holds (8 by default).
 
-The two parameters carry values `config/app.json` declares
+The three parameters carry values `config/app.json` declares
 ([Versioned configuration](domain-rules.md#versioned-configuration)).
 
-Each run lists the user pool, drops the accounts that opted out, and loops over everyone left in
-one invocation, sending per user. The last call and the weigh-in reminder are sent from inside
-that loop. The jobs that ask the answering service — the weekly recap for every user, the morning
-debrief for whoever earned one — only queue, one message per user naming the job, the user's
+Each run of a job that messages users lists the user pool, drops the accounts that opted out,
+and loops over everyone left in one invocation, sending per user. The automatic close messages
+no one, so it loops over the whole pool: for each user it reads the three newest days whose
+close window has shut, and for each that holds meals and no record it reads the recorded water
+and writes the day's record ([Day lifecycle](domain-rules.md#day-lifecycle)). Reading three
+days back closes, a night late, a day whose own night the schedule did not run on: EventBridge
+Scheduler skips the one night a year on which 02:00 does not exist in Asia/Jerusalem, when the
+clocks move forward. A user whose close fails is logged and passed over, and the run fails
+after the last user, so one bad record costs no one else their close. The last call and the
+weigh-in reminder are sent from inside the loop of their job. The jobs that ask the answering
+service — the weekly recap for every user, the morning debrief for whoever earned one — only
+queue, one message per user naming the job, the user's
 `sub` and email, and the day the job ran on (yesterday, for a debrief). A deployment configuring
 no answering service queues no debrief. The function's time limit is 300 seconds, since its run
 time scales with the pool rather than with one request. The template sets no retry policy on the

@@ -21,9 +21,14 @@ their daily targets.
 
 Three of the four are answered by the meal log itself — vegetable meals, eating window and meal
 count are read off the recorded meals rather than asked. Water is the one meals cannot answer, so
-it is the one thing closing a day asks for. A fifth figure rides beside the four: the day's
-concentrated-fat servings, summed from what each meal recorded, since the program budgets fat at
-two to three servings a day rather than scoring it.
+it is the one thing closing a day asks for. Water can also be noted as it is drunk: a drop icon
+on the tracker's title row opens a row of amounts, one tap records one, and the icon shows the
+day's total in litres. A list behind the same icon shows the day's entries and deletes one.
+Recording is optional; what it adds up to is the least the close's water answer can say.
+
+A fifth figure rides beside the four: the day's concentrated-fat servings, summed from what each
+meal recorded, since the program budgets fat at two to three servings a day rather than scoring
+it.
 
 ## The meal log and the daily score
 
@@ -37,11 +42,13 @@ recorded for it, plus its additions at the amount recorded for each, summed over
 Golf-style — lower is better. [The scoring model](domain-rules.md#meal-log-and-scoring) gives the
 grade ladder, the second carb source, the extra-fruit surcharge and the addition surcharges.
 
-A day closes only from the tracker, once its meals span the configured minimum eating window or
-the evening has come round, and stays closable through the small hours after midnight. A day never
-logged goes unrecorded. A closed day stays readable, and one confirmation reopens it — the record
-deleted, the meals kept — to add a forgotten meal or correct the last one, and close over the
-corrected log. See [Day lifecycle](domain-rules.md#day-lifecycle).
+A day closes from the tracker, once its meals span the configured minimum eating window or
+the evening has come round, and stays closable through the small hours after midnight. A day
+with meals that is still open when those hours end is closed by the app, from its meals and its
+recorded water. A day never logged goes unrecorded. A closed day stays readable, and one
+confirmation reopens it — the record deleted, the meals kept — to add a forgotten meal or
+correct the last one, and close over the corrected log. See
+[Day lifecycle](domain-rules.md#day-lifecycle).
 
 ## Weight
 

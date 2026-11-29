@@ -33,6 +33,14 @@ Parameters:
       reads that morning's weight; the morning job sends the weigh-in reminder on it. Declared in
       config/app.json under treat_day; scripts/deploy.sh passes it here because an EventBridge
       cron expression is fixed at deploy time
+  CloseUntilCron:
+    Type: String
+    Default: '0 2'
+    Description: Minute and hour, in cron order, of the Asia/Jerusalem time from which the day
+      that ended takes no more closing by hand, when the automatic close stores every day left
+      open with meals. Declared in config/app.json under day_close as close_until;
+      scripts/deploy.sh passes it here because an EventBridge cron expression is fixed at deploy
+      time
   MorningHour:
     Type: Number
     Default: 8
@@ -94,6 +102,7 @@ Globals:
         MEALS_TABLE: !Ref MealsTable
         STATE_TABLE: !Ref NudgeStateTable
         WEIGHTS_TABLE: !Ref WeightsTable
+        WATER_TABLE: !Ref WaterTable
         APP_CONFIG_PATH: /var/task/app.json
         BOT_TOKEN_PARAM: !Ref BotTokenParam
         CHAT_MAP_PARAM: !Ref ChatMapParam
@@ -216,6 +225,24 @@ Resources:
         - AttributeName: sk
           AttributeType: S
 
+  # One item per amount of water a user records as they drink it, keyed by the user's sub with
+  # "{day}#{id}" as the sort key, the shape MealsTable uses; a day's items sum to the total that
+  # bounds the water answer of that day's close.
+  WaterTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+
   # Holds both item kinds of the weight log: one measurement per calendar day under its ISO date,
   # and the user's single target under the sort key "target", which sorts past every date.
   WeightsTable:
@@ -311,6 +338,18 @@ Resources:
             ApiId: !Ref Api
             Method: DELETE
             Path: /meals/{date}/{id}
+        AddWater:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: POST
+            Path: /water
+        DeleteWater:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Method: DELETE
+            Path: /water/{date}/{id}
         GetWeight:
           Type: HttpApi
           Properties:
@@ -362,6 +401,8 @@ Resources:
             TableName: !Ref NudgeStateTable
         - DynamoDBCrudPolicy:
             TableName: !Ref WeightsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref WaterTable
         # The app reads the refused messages and dismisses them; recording one belongs to the
         # scheduled jobs alone, and no managed policy spans read and delete without write.
         - DynamoDBCrudPolicy:
@@ -498,7 +539,7 @@ Resources:
         LogGroup: !Ref NudgeFunctionLogGroup
       CodeUri: ../build/lambda.zip
       Handler: handlers/nudge.handler
-      # Every job loops the whole user pool inside one invocation, sending per user, so its run
+      # Every job loops its users inside one invocation, sending or closing per user, so its run
       # time scales with the pool rather than with one request — the global 30s cannot cover it. The
       # jobs that ask the answering service — the weekly recap, the morning debrief — only queue,
       # one message per user; their waits are spent by AppQuestionFunction.
@@ -512,6 +553,9 @@ Resources:
             TableName: !Ref NudgeStateTable
         - DynamoDBCrudPolicy:
             TableName: !Ref WeightsTable
+        # Read-only: the automatic close reads a day's recorded water and writes the day alone.
+        - DynamoDBReadPolicy:
+            TableName: !Ref WaterTable
         # Write-only: the job keeps a message SES refused and never reads one back.
         - DynamoDBWritePolicy:
             TableName: !Ref UndeliveredTable
@@ -693,6 +737,21 @@ Resources:
         Arn: !GetAtt NudgeFunction.Arn
         RoleArn: !GetAtt SchedulerRole.Arn
         Input: '{"job": "last_call"}'
+
+  # Fires at the close bound (day_close.close_until, 02:00), the moment the day that ended stops
+  # taking meals, water and a close by hand, so the record the job stores for a day left open
+  # reads everything that day will ever hold, and exists before the morning job judges it.
+  AutoCloseSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      ScheduleExpression: !Sub 'cron(${CloseUntilCron} * * ? *)'
+      ScheduleExpressionTimezone: Asia/Jerusalem
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      Target:
+        Arn: !GetAtt NudgeFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: '{"job": "auto_close"}'
 
   # Fires at midday on the treat day: late enough that the morning's weighing is the freshest
   # weight the recap reads, early enough that the weighing day is normally still open in the

@@ -17,6 +17,9 @@ const GLYPHS = {
            <path d="M13.73 21a2 2 0 0 1-3.46 0" /></>,
   openDay: <><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
              <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></>,
+  water: <path d="M12 2.7 6.3 8.4a8 8 0 1 0 11.4 0Z" />,
+  list: <><path d="M8 6h13" /><path d="M8 12h13" /><path d="M8 18h13" /><path d="M3 6h.01" />
+          <path d="M3 12h.01" /><path d="M3 18h.01" /></>,
   menu: <><path d="M3 6h18" /><path d="M3 12h18" /><path d="M3 18h18" /></>,
   filter: <path d="M3 4h18l-7 8.5V19l-4 2v-8.5Z" />,
   display: <><rect x="2" y="4" width="20" height="14" rx="2" /><path d="M8 21h8" />

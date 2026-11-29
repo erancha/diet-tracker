@@ -93,7 +93,7 @@ def _table(ddb, name, with_sort_key=True, index=None):
 
 @pytest.fixture
 def ddb():
-    """Mocked DynamoDB resource with the app's tables pre-created (days, meals, weights,
+    """Mocked DynamoDB resource with the app's tables pre-created (days, meals, weights, water,
     chat_history and undelivered keyed by pk+sk, state by pk only). The AWS mock stays active for
     the whole test, so code under test may also build its own boto3 clients."""
     with mock_aws():
@@ -102,6 +102,7 @@ def ddb():
         _table(resource, "meals")
         _table(resource, "state", with_sort_key=False)
         _table(resource, "weights")
+        _table(resource, "water")
         _table(resource, "chat_history", index=(chat_history.VISIBILITY_INDEX, "visibility"))
         _table(resource, "undelivered")
         yield resource

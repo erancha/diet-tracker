@@ -4,23 +4,13 @@ float/int in app code and as Decimal inside DynamoDB; the conversion lives here 
 else."""
 
 import secrets
-from datetime import date, datetime, time
 from decimal import Decimal
 
 import boto3
 from boto3.dynamodb.conditions import Key
 
+from common.dates import elapsed_in_day
 from common.paging import count_all, query_all
-
-
-def _elapsed_in_day(day, at) -> str:
-    """The "HH:MM:SS" a meal is keyed under within its day: hours elapsed from that day's own
-    midnight, so sort-key order stays chronological. A day stretches into the small hours of the
-    next date, and a meal eaten there keys past the twenty-fourth hour rather than back at zero."""
-    elapsed = (datetime.fromisoformat(at).replace(tzinfo=None)
-               - datetime.combine(date.fromisoformat(day), time.min))
-    hours, rest = divmod(int(elapsed.total_seconds()), 3600)
-    return f"{hours:02d}:{rest // 60:02d}:{rest % 60:02d}"
 
 
 def _to_dynamo(value):
@@ -207,7 +197,7 @@ class Store:
         anything else a caller happens to carry out of the record."""
         # The random suffix separates same-second reports, which the elapsed prefix alone collides
         # on.
-        meal_id = f"{_elapsed_in_day(day, meal['at'])}-{secrets.token_hex(3)}"
+        meal_id = f"{elapsed_in_day(day, meal['at'])}-{secrets.token_hex(3)}"
         self._meals.put_item(Item={
             "pk": user_sub, "sk": f"{day}#{meal_id}",
             **{name: meal[name] for name in MEAL_ATTRIBUTES},

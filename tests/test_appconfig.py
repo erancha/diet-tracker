@@ -16,9 +16,11 @@ LEGAL_TREAT_DAY = {"weekday": "FRI"}
 
 LEGAL_MORNING = {"hour": 8, "debrief": {"score_factor": 1.5, "treat_day_score_factor": 2}}
 
+LEGAL_WATER = {"amounts_cc": [200, 300, 400, 500]}
+
 
 def write(tmp_path, weight, meals=LEGAL_MEALS, day_close=LEGAL_DAY_CLOSE, treat_day=LEGAL_TREAT_DAY,
-          morning=LEGAL_MORNING):
+          morning=LEGAL_MORNING, water=LEGAL_WATER):
     raw = {
         "questionnaire": {
             "version": 1,
@@ -32,6 +34,7 @@ def write(tmp_path, weight, meals=LEGAL_MEALS, day_close=LEGAL_DAY_CLOSE, treat_
         "day_close": day_close,
         "treat_day": treat_day,
         "morning_notifications": morning,
+        "water": water,
     }
     path = tmp_path / "app.json"
     path.write_text(json.dumps(raw), encoding="utf-8")
@@ -171,3 +174,13 @@ def test_day_close_highlight_may_not_precede_the_evening_close(tmp_path):
     path = write(tmp_path, LEGAL_WEIGHT, day_close={**LEGAL_DAY_CLOSE, "highlight_from": "19:59"})
     with pytest.raises(ValueError, match="highlight_from"):
         appconfig.load(path)
+
+
+def test_water_amounts_are_read_in_declared_order():
+    assert appconfig.load(APP_CONFIG).water.amounts_cc == (200, 300, 400, 500)
+
+
+@pytest.mark.parametrize("amounts", [[], [0, 330], [500, 500], [500, "330"], [500, True]])
+def test_water_amounts_must_be_distinct_positive_integers(tmp_path, amounts):
+    with pytest.raises(ValueError, match="amounts_cc"):
+        appconfig.load(write(tmp_path, LEGAL_WEIGHT, water={"amounts_cc": amounts}))

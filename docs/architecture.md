@@ -32,7 +32,7 @@ graph LR
     FE -->|JWT| API["HTTP API<br/>/days · /meals · /weight · /chat · /admin"]
     API --> APIL[api Lambda]
     API --> CHATL[chat Lambda]
-    APIL --> DB[("DynamoDB<br/>days · meals · nudge state · weights")]
+    APIL --> DB[("DynamoDB<br/>days · meals · water · nudge state · weights")]
     APIL --> UND[("DynamoDB<br/>undelivered")]
     APIL --> CDB[("DynamoDB<br/>chat quota · chat history")]
     CHATL --> CDB
@@ -72,7 +72,8 @@ graph LR
   the HTTP API holds a browser's request for, because the answering service may take that long:
   when the gateway gives up on the request, the invocation keeps waiting and stores the answer,
   and the app reads it from the transcript. [API endpoints](api.md) lists its routes too.
-- **nudge** — woken by the clock rather than by a request. It sends the day's last call and, on
+- **nudge** — woken by the clock rather than by a request. It closes a day left open with
+  meals once that day can no longer be closed by hand, sends the day's last call and, on
   the treat-day morning, the weekly weigh-in reminder, and it queues the jobs that ask the
   answering service — the weekly recap for every user, and the morning debrief for whoever
   closed yesterday far over the heavy-day bound — one message per user, returning in seconds
@@ -113,18 +114,19 @@ depends on it.
 
 ## Storage
 
-Seven DynamoDB tables, each holding one kind of item under plain keys, with the user's Cognito
-`sub` leading the partition key: the day records, the meals, the nudge state, the weights, the
-chat quota, the chat history, and the messages that could not be delivered. There are no joins,
-and no table is scanned across users. [Data model](data-model.md) gives each table's keys,
-attributes, index and lifetime.
+Eight DynamoDB tables, each holding one kind of item under plain keys, with the user's Cognito
+`sub` leading the partition key: the day records, the meals, the recorded water, the nudge
+state, the weights, the chat quota, the chat history, and the messages that could not be
+delivered. There are no joins, and no table is scanned across users.
+[Data model](data-model.md) gives each table's keys, attributes, index and lifetime.
 
 ## Codebase structure
 
 - `src/handlers/` — the Lambda entry points: `api.py`, `chat.py`, `nudge.py` (which also holds
   the app-question consumer) and `presignup.py`.
 - `src/common/` — the shared core: `store.py` and `paging.py` (DynamoDB), `derive.py` (the meal
-  scoring), `questionnaire.py` and `appconfig.py` (the parsed configuration), `rules.py` (the
+  scoring), `water.py` (the recorded water) and `day_close.py` (the floors a close is held
+  to), `questionnaire.py` and `appconfig.py` (the parsed configuration), `rules.py` (the
   alert thresholds), `weight.py`, `chat*.py` and `quota.py` (the in-app chat and its daily
   allowance), `weekly_recap.py`, `debrief.py` and `next_meal.py` (the questions the app asks
   on a user's behalf), `notify.py`, `undelivered.py` and `ses_identity.py` (delivery),

@@ -243,6 +243,18 @@ export function App({ email, api, firstMealHour, mealGapHours, isAdmin, isDev, c
     onError: errorAlert("מחיקת הארוחה נכשלה"),
   });
 
+  const addWaterMutation = useMutation({
+    mutationFn: ({ date, cc }: { date: string; cc: number }) => api.addWater(date, cc),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["days"] }),
+    onError: errorAlert("רישום השתיה נכשל"),
+  });
+
+  const deleteWaterMutation = useMutation({
+    mutationFn: ({ date, id }: { date: string; id: string }) => api.deleteWater(date, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["days"] }),
+    onError: errorAlert("מחיקת השתיה נכשלה"),
+  });
+
   // Every weight mutation replies with the whole weight payload, so the cache takes the reply
   // rather than refetching what the server just handed back.
   const onWeightSuccess = (payload: WeightPayload) => queryClient.setQueryData(["weight"], payload);
@@ -395,6 +407,12 @@ export function App({ email, api, firstMealHour, mealGapHours, isAdmin, isDev, c
             // the day's list, so the figures it submits count that meal.
             savingMeal={mealMutation.isPending || updateMealMutation.isPending}
             onCloseDay={(answers) => submitMutation.mutate({ answers, date: activeDay.date })}
+            waterAmountsCc={configQuery.data.water.amounts_cc}
+            onAddWater={(cc) => addWaterMutation.mutate({ date: activeDay.date, cc })}
+            onDeleteWater={(id) => deleteWaterMutation.mutate({ date: activeDay.date, id })}
+            // Pending covers the days refetch too — onSuccess returns the invalidation promise —
+            // so the water controls stay locked until the day's water is back in the payload.
+            waterPending={addWaterMutation.isPending || deleteWaterMutation.isPending}
             onRecommend={chatAvailable ? recommendNextMeal : undefined}
         />
         <CollapsibleSection title="מגמות" collapsed={trendsFold.collapsed}

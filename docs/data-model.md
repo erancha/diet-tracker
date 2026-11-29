@@ -5,7 +5,7 @@ table's keys, the attributes its items hold, its index and how long an item live
 read and written through `src/common/store.py` and the modules beside it, so no other code builds
 a key ([Data access behind one gateway](design-patterns.md#data-access-behind-one-gateway)).
 
-Seven DynamoDB tables, billed per request. The user's Cognito `sub` leads every partition key, so
+Eight DynamoDB tables, billed per request. The user's Cognito `sub` leads every partition key, so
 a user's items are one query and no table is scanned across users. The admin listing takes its
 accounts from Cognito and then reads each user's own partition. The one query that crosses users
 lists the shared chats through an index, below. The tables have no retention policy: deleting the
@@ -20,6 +20,9 @@ app stack deletes them with their data.
   random suffix that separates two meals reported in the same second. Older items are upcast as
   they are read
   ([Stored records are upcast as they are read](design-patterns.md#stored-records-are-upcast-as-they-are-read)).
+- **water** — pk `sub`, sk `<day>#<entry id>`: `at` and `cc`, one amount of water recorded as it
+  was drunk. The entry id is built as a meal id is, so a day's entries sort by time and two taps
+  in the same second stay apart. An entry lives until its user deletes it.
 - **nudge state** — pk `sub`, no sk: `state`, a map holding `muted` (reminders off) and `ses`
   (the address's SES verification status and when it was asked).
 - **weights** — pk `sub`, sk the day of a measurement, or `target`, which sorts past every date:

@@ -9,6 +9,7 @@ import { ChoiceFieldset } from "./ChoiceFieldset";
 import { CollapsibleSection } from "./CollapsibleSection";
 import { DayDashboard } from "./DayDashboard";
 import { Icon } from "./Icon";
+import { WaterLog } from "./WaterLog";
 import { FAT_SERVINGS, FRUIT_FLAG, VEGETABLES_FLAG } from "../mealMarkers";
 import { useReveal } from "../reveal";
 import { MealList } from "./MealList";
@@ -54,6 +55,7 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
                              mealGapHours, maxMealsPerDay, closeMinWindowHours, closeFrom, highlightCloseFrom, stretchesUntil,
                              onAddMeal,
                              onUpdateMeal, onDeleteMeal, deletingMealId, savingMeal, onCloseDay,
+                             waterAmountsCc, onAddWater, onDeleteWater, waterPending,
                              onReopenDay, onRecommend, suggestBeforeHours }: {
   questionnaire: Questionnaire;
   // The weekday whose breaches the dashboard paints softer.
@@ -98,6 +100,12 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
   // waits on it so the figures it submits count that meal.
   savingMeal?: boolean;
   onCloseDay: (answers: Record<string, number>) => void;
+  // The amounts, in cc, one tap of the water control records (app.json's water.amounts_cc).
+  waterAmountsCc: number[];
+  onAddWater: (cc: number) => void;
+  onDeleteWater: (id: string) => void;
+  // True while a water recording or deletion is still round-tripping into the day.
+  waterPending: boolean;
   // Deletes the closed day's record — the history table's own deletion path — so the day is open
   // to take the meal the user came to add or correct. Supplied whenever closed can be true.
   onReopenDay?: () => void;
@@ -134,6 +142,9 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
   const [secondSourceOpen, setSecondSourceOpen] = useState(false);
   const [closing, setClosing] = useState(false);
   const [drinkingChoiceId, setDrinkingChoiceId] = useState<string | undefined>(undefined);
+  // Water recorded after the pick can lift the floor past it; the fieldset then shows the pick
+  // disabled, and the confirm waits for one the floor allows.
+  const pickedDrinking = drinkingQuestion.choices.find((c) => c.id === drinkingChoiceId)?.value;
   // A running day opens the form on the clock rounded down to a five-minute mark; an already-over
   // day opens on its last such mark, the neighbourhood of the late meal being backfilled.
   const openingTime = () =>
@@ -579,6 +590,13 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
                         // out. The fold hides them along with the body they act on.
                         headerAside={sectionCollapsed ? null : (
                           <div className="tracker-controls">
+                            {/* A closed day holds its water answer already, so only an open
+                                day takes more. */}
+                            {!closed && !breakdownShown && (
+                              <WaterLog amountsCc={waterAmountsCc} entries={day.water.entries}
+                                        totalCc={day.water.total_cc} onAdd={onAddWater}
+                                        onDelete={onDeleteWater} pending={waterPending} />
+                            )}
                             {closeDayButton}
                             {reopenButton}
                             {formInHeader && mealForm}
@@ -668,14 +686,15 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
               itself — the water question alone would read as a stray form. */}
           <h3 className="close-day-banner">השלב האחרון בסגירת היום</h3>
           <ChoiceFieldset question={drinkingQuestion} selectedId={drinkingChoiceId}
+                          floor={day.water.floor}
                           onPick={(choice) => setDrinkingChoiceId(choice.id)} />
           {/* The opening button cannot cover a meal whose composing began after this panel was
               already open, so the confirm holds the same line — and it also waits out a saved
               meal's round trip, or the figures below would close without it. */}
           <button type="button" className="primary"
-                  disabled={drinkingChoiceId === undefined || formHoldsUnsavedMeal || savingMeal}
-                  onClick={() => onCloseDay({ ...derived,
-                    drinking: drinkingQuestion.choices.find((c) => c.id === drinkingChoiceId)!.value })}>
+                  disabled={pickedDrinking === undefined || pickedDrinking < day.water.floor
+                            || formHoldsUnsavedMeal || savingMeal}
+                  onClick={() => onCloseDay({ ...derived, drinking: pickedDrinking! })}>
             אישור וסגירה
           </button>
         </div>

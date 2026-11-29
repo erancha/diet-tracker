@@ -1,9 +1,11 @@
-"""Scheduled nudge jobs: the night's last call, the weekly recap, and the morning notifications —
-the weekly weigh-in reminder on the treat day and the debrief of a heavy yesterday.
+"""Scheduled jobs: the night's last call, the automatic close of a day left open, the weekly
+recap, and the morning notifications — the weekly weigh-in reminder on the treat day and the
+debrief of a heavy yesterday.
 
 Two entry points, each deployed as a Lambda function of its own from this one module. The nudge
-function's handler is invoked by EventBridge Scheduler with {"job": ...}, and the named job
-addresses every user in the pool who has not opted out of notifications. The jobs that ask the
+function's handler is invoked by EventBridge Scheduler with {"job": ...}. A job that messages
+users addresses every user in the pool who has not opted out of notifications; the automatic
+close messages no one and addresses the whole pool. The jobs that ask the
 answering service on a user's behalf — the weekly recap, and the morning debrief for whoever
 earned one — only put one SQS message per user on the app-question queue, naming the job; the
 app-question function's queued_handler is invoked by that queue with one message and produces
@@ -17,9 +19,10 @@ from dataclasses import dataclass
 
 import boto3
 
-from common import (appconfig, chat, chat_context, chat_history, chat_question, debrief, derive,
-                    notify, rules, undelivered, users, weekly_recap, weight)
-from common.dates import closing_day, days_before, today
+from common import (appconfig, chat, chat_context, chat_history, chat_question, day_close,
+                    debrief, derive, notify, rules, undelivered, users, water, weekly_recap,
+                    weight)
+from common.dates import closing_day, days_before, now_iso, today
 from common.log import get_logger
 from common.store import Store
 
@@ -39,6 +42,11 @@ OPEN_DAY_TEXT = "רשמת היום ארוחות ולא סגרת את היום �
 # these jobs; the budget they spend is the consumer's own timeout, one user per invocation.
 APP_QUESTION_TIMEOUT_SECONDS = 55
 
+# How many days the automatic close reads back from the newest closable one. The schedule skips
+# the one night a year whose local close bound does not exist, when the clocks move forward, and
+# may miss another to an outage; three days cover a missed night with one to spare.
+AUTO_CLOSE_DAYS = 3
+
 @dataclass(frozen=True)
 class NudgeEnv:
     store: object
@@ -48,6 +56,7 @@ class NudgeEnv:
     ses: object
     undelivered: object  # table the messages SES refuses are kept in, for the app to show
     chat_history: object  # transcript table the recap and the debrief are stored in, as app chats
+    water: object  # table of the water users record, read by the automatic close
     treat_weekday: str  # the week's treat day: the weigh-in's day, outside the clean-day count
     close_until: str  # the small-hours bound until which the last call still addresses yesterday
     debrief: object  # appconfig.DebriefConfig: when a closed day earns the morning debrief
@@ -59,11 +68,15 @@ class NudgeEnv:
 
 
 def handler(event, context):
-    jobs = {"last_call": _last_call, "weekly": _weekly,
-            "morning_notifications": _morning_notifications}
-    env = _build_env(_notifiable_pool)
+    # Each job beside the audience it addresses.
+    jobs = {"last_call": (_last_call, _notifiable_pool),
+            "weekly": (_weekly, _notifiable_pool),
+            "morning_notifications": (_morning_notifications, _notifiable_pool),
+            "auto_close": (_auto_close, _whole_pool)}
+    job, audience = jobs[event["job"]]
+    env = _build_env(audience)
     logger.info("job=%s starting users=%d", event["job"], len(env.users))
-    jobs[event["job"]](env)
+    job(env)
     logger.info("job=%s completed", event["job"])
 
 
@@ -93,14 +106,17 @@ def _notifiable(store, pool) -> list:
     return [user for user in pool if not store.get_nudge_state(user.sub)["muted"]]
 
 
+def _whole_pool(store) -> list:
+    return users.list_users(boto3.client("cognito-idp"), os.environ["USER_POOL_ID"])
+
+
 def _notifiable_pool(store) -> list:
-    return _notifiable(store, users.list_users(boto3.client("cognito-idp"),
-                                               os.environ["USER_POOL_ID"]))
+    return _notifiable(store, _whole_pool(store))
 
 
 def _build_env(audience) -> NudgeEnv:
-    """audience: given the store, the users this invocation addresses — the whole notifiable pool
-    for a scheduled job, the one user a queued recap names for its consumer."""
+    """audience: given the store, the users this invocation addresses — the pool a scheduled job
+    is paired with in handler, the one user a queued message names for its consumer."""
     ssm = boto3.client("ssm")
     dynamodb = boto3.resource("dynamodb")
     store = Store(os.environ["DAYS_TABLE"], os.environ["MEALS_TABLE"], os.environ["STATE_TABLE"],
@@ -120,6 +136,7 @@ def _build_env(audience) -> NudgeEnv:
         ses=boto3.client("ses"),
         undelivered=dynamodb.Table(os.environ["UNDELIVERED_TABLE"]),
         chat_history=dynamodb.Table(os.environ["CHAT_HISTORY_TABLE"]),
+        water=dynamodb.Table(os.environ["WATER_TABLE"]),
         sender=os.environ["SES_SENDER"],
         app_url=os.environ["APP_URL"],
         rag_url=rag_url,
@@ -168,14 +185,51 @@ def _last_call(env):
     It nudges every user whose day remains open, and tells one whose meals are already logged
     that the day awaits its closing rather than its meals: everything but the water is recorded,
     and the tracker's close button is what seals it. A day carrying no meals gets the plain
-    record-your-meals reminder — and with the tracker the only way a day closes, one that stays
-    untracked simply goes unrecorded."""
+    record-your-meals reminder; a day that stays without meals goes unrecorded."""
     day = closing_day(env.close_until)
     for user in _unsubmitted(env, day):
         if env.store.get_meals(user.sub, day):
             _send(env, user, OPEN_DAY_SUBJECT, OPEN_DAY_TEXT)
         else:
             _send(env, user, REMINDER_SUBJECT, REMINDER_TEXT)
+
+
+def _auto_close(env):
+    """Closes, for every user, each recent day that holds meals and was left open, once that day
+    can no longer be closed by hand. Fired at the close bound (day_close.close_until), from which
+    the day that just ended takes no more meals, water or closing.
+
+    The record holds what the tracker's close would have been held to at the least: the meal
+    log's derived values, and the water answer the recorded water reaches — the lowest answer
+    when none was recorded. A day without meals stays unrecorded, whatever water it holds.
+
+    It reads AUTO_CLOSE_DAYS days back from the newest one whose close window has shut, so a day
+    whose own night the schedule missed is closed on a following night. One user's
+    failure does not cost the users after them their close; the run fails once all are done."""
+    newest = days_before(closing_day(env.close_until), 1)
+    failed = []
+    for user in env.users:
+        try:
+            for back in range(AUTO_CLOSE_DAYS):
+                _close_if_left_open(env, user, days_before(newest, back))
+        except Exception:
+            logger.exception("automatic close failed for %s; continuing with the remaining users",
+                             user.email)
+            failed.append(user.email)
+    if failed:
+        raise RuntimeError(f"automatic close failed for {failed}")
+
+
+def _close_if_left_open(env, user, day):
+    if env.store.has_day(user.sub, day):
+        return
+    meals = env.store.get_meals(user.sub, day)
+    if not meals:
+        return
+    recorded = water.total_cc(water.entries(env.water, user.sub, day))
+    env.store.put_day(user.sub, day, day_close.floors(env.questionnaire, meals, recorded),
+                      env.questionnaire.version, now_iso())
+    logger.info("closed %s for %s", day, user.email)
 
 
 def _weekly(env):
@@ -207,7 +261,7 @@ def _morning_notifications(env):
 
 def _queue_debriefs(env, day):
     """Queues a debrief of the day before `day` for each user whose closed record of it qualifies
-    (debrief.qualifies). A day left unclosed has no record to judge and earns none, and a
+    (debrief.qualifies). A day without meals has no record to judge and earns none, and a
     deployment without an answering service has no one to ask, so nothing is queued."""
     if not chat.configured(env.rag_url):
         return

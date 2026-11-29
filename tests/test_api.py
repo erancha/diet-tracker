@@ -26,6 +26,7 @@ def env(monkeypatch, ddb):
     monkeypatch.setenv("STATE_TABLE", "state")
     monkeypatch.setenv("WEIGHTS_TABLE", "weights")
     monkeypatch.setenv("UNDELIVERED_TABLE", "undelivered")
+    monkeypatch.setenv("WATER_TABLE", "water")
     monkeypatch.setenv("APP_CONFIG_PATH", str(APP_CONFIG))
     monkeypatch.setattr(api.dates, "clock_time", lambda: WEIGH_IN_AT)
 
@@ -824,3 +825,110 @@ def test_correcting_a_meal_into_the_small_hours_keeps_it_in_its_own_day(env):
                                   day=tomorrow()))
     assert payload["date"] == today()
     assert [m["at"][11:16] for m in payload["meals"]] == ["00:30"]
+
+
+def add_water(cc=500, date=None):
+    body = {"cc": cc} if date is None else {"cc": cc, "date": date}
+    return api.handler(request("POST /water", body), None)
+
+
+def delete_water(entry_id, date=None):
+    return api.handler(request("DELETE /water/{date}/{id}",
+                               path_params={"date": date or today(), "id": entry_id}), None)
+
+
+def test_posting_water_stores_it_and_answers_the_day_with_its_water(env):
+    response = add_water(500)
+    assert response["statusCode"] == 200
+    payload = body_of(response)
+    assert payload["date"] == today()
+    assert payload["water"]["total_cc"] == 500
+    assert payload["water"]["floor"] == 2.0
+    (entry,) = payload["water"]["entries"]
+    assert entry["cc"] == 500 and entry["at"].startswith(today())
+    assert set(payload["derived"]) == {"carbs", "meals", "vegetables", "eating_window", "fat"}
+
+
+def test_recorded_water_adds_up_and_raises_the_floor(env):
+    for _ in range(5):
+        add_water(500)
+    payload = body_of(add_water(300))
+    assert payload["water"]["total_cc"] == 2800
+    assert payload["water"]["floor"] == 3
+    assert len(payload["water"]["entries"]) == 6
+
+
+def test_water_takes_yesterday_inside_the_close_window(env, monkeypatch):
+    yesterday = days_before(today(), 1)
+    monkeypatch.setattr(api.dates, "clock_time", lambda: "01:00")
+    payload = body_of(add_water(300, date=yesterday))
+    assert payload["date"] == yesterday and payload["water"]["total_cc"] == 300
+    assert body_of(api.handler(request("GET /days"), None))["today"]["water"]["total_cc"] == 0
+
+
+def test_water_for_a_date_outside_the_window_is_refused(env):
+    assert add_water(500, date=days_before(today(), 1))["statusCode"] == 400
+    assert add_water(500, date="not-a-date")["statusCode"] == 400
+
+
+@pytest.mark.parametrize("cc", [250, "500", True, None, -500, 500.0])
+def test_only_a_configured_amount_is_accepted(env, cc):
+    response = add_water(cc)
+    assert response["statusCode"] == 400
+    assert "cc" in body_of(response)["error"]
+    assert body_of(api.handler(request("GET /days"), None))["today"]["water"]["entries"] == []
+
+
+def test_water_for_a_closed_day_is_refused(env):
+    api.handler(request("POST /days", {"answers": ANSWERS}), None)
+    assert add_water(500)["statusCode"] == 409
+    day = body_of(api.handler(request("GET /days/{date}", path_params={"date": today()}), None))
+    assert day["water"]["entries"] == []
+
+
+def test_deleting_a_water_entry_answers_the_day_without_it(env):
+    add_water(500)
+    entries = body_of(add_water(300))["water"]["entries"]
+    gone = next(entry["id"] for entry in entries if entry["cc"] == 300)
+    response = delete_water(gone)
+    assert response["statusCode"] == 200
+    assert [entry["cc"] for entry in body_of(response)["water"]["entries"]] == [500]
+    assert body_of(response)["water"]["total_cc"] == 500
+
+
+def test_deleting_an_unknown_water_entry_is_not_found(env):
+    assert delete_water("nope")["statusCode"] == 404
+
+
+def test_deleting_water_outside_the_window_is_refused(env):
+    assert delete_water("nope", date=days_before(today(), 1))["statusCode"] == 400
+
+
+def test_deleting_water_of_a_closed_day_is_refused(env):
+    entry_id = body_of(add_water(500))["water"]["entries"][0]["id"]
+    api.handler(request("POST /days", {"answers": ANSWERS}), None)
+    assert delete_water(entry_id)["statusCode"] == 409
+
+
+def test_a_close_below_the_recorded_water_is_refused(env):
+    for _ in range(6):
+        add_water(500)
+    response = api.handler(request("POST /days", {"answers": {**ANSWERS, "drinking": 2.5}}), None)
+    assert response["statusCode"] == 400
+    assert "drinking" in body_of(response)["error"]
+
+
+@pytest.mark.parametrize("drinking", [3, 4])
+def test_a_close_at_or_above_the_recorded_water_is_stored(env, drinking):
+    for _ in range(6):
+        add_water(500)
+    response = api.handler(request("POST /days", {"answers": {**ANSWERS, "drinking": drinking}}),
+                           None)
+    assert response["statusCode"] == 200
+
+
+def test_history_carries_the_water_of_today_and_yesterday(env):
+    add_water(200)
+    history = body_of(api.handler(request("GET /days"), None))
+    assert history["today"]["water"]["total_cc"] == 200
+    assert history["yesterday"]["water"] == {"entries": [], "total_cc": 0, "floor": 2.0}

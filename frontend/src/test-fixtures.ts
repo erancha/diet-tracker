@@ -1,5 +1,9 @@
 import { screen } from "@testing-library/react";
-import type { DayPayload, Questionnaire } from "./types";
+import type { DayPayload, DayWater, Questionnaire } from "./types";
+
+// A day in which no water was recorded: the floor is the lowest water answer, which rules
+// nothing out.
+export const noWater: DayWater = { entries: [], total_cc: 0, floor: 2 };
 
 // The dashboard keeps each figure's value in its own element so color lands on the number alone,
 // and getByText matches an element's own text nodes only — so a figure is reachable by its label
@@ -105,5 +109,5 @@ export const trackedDay: DayPayload = {
     { id: "a", at: "2026-08-20T09:10:00+03:00", carbs_choice: "no_carbs", vegetables: true, fruit: false, fat_servings: 0, additions: [], portion: null, second_source: null },
     { id: "b", at: "2026-08-20T13:30:00+03:00", carbs_choice: "carb_grade_4", vegetables: false, fruit: true, fat_servings: 0, additions: [], portion: null, second_source: null },
   ],
-  derived: { carbs: 4, meals: 2, vegetables: 1, eating_window: 5, fat: 0 },
+  derived: { carbs: 4, meals: 2, vegetables: 1, eating_window: 5, fat: 0 }, water: noWater,
 };

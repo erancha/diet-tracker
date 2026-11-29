@@ -58,6 +58,8 @@ export interface Api {
   addMeal(meal: NewMeal): Promise<DayPayload>;
   updateMeal(date: string, id: string, meal: NewMeal): Promise<DayPayload>;
   deleteMeal(date: string, id: string): Promise<DayPayload>;
+  addWater(date: string, cc: number): Promise<DayPayload>;
+  deleteWater(date: string, id: string): Promise<DayPayload>;
   getWeight(): Promise<WeightPayload>;
   recordWeight(kg: number): Promise<WeightPayload>;
   setWeightTarget(kg: number): Promise<WeightPayload>;
@@ -127,6 +129,8 @@ export function createApi(
     addMeal: (meal) => request("POST", "/meals", meal),
     updateMeal: (date, id, meal) => request("PUT", `/meals/${date}/${id}`, meal),
     deleteMeal: (date, id) => request("DELETE", `/meals/${date}/${id}`),
+    addWater: (date, cc) => request("POST", "/water", { cc, date }),
+    deleteWater: (date, id) => request("DELETE", `/water/${date}/${id}`),
     getWeight: () => request("GET", "/weight"),
     recordWeight: (kg) => request("PUT", "/weight", { kg }),
     setWeightTarget: (kg) => request("PUT", "/weight/target", { kg }),

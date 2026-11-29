@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DayView } from "./DayView";
-import { dashboardFigure, trackedDay, trackerQuestionnaire } from "../test-fixtures";
+import { dashboardFigure, trackedDay, trackerQuestionnaire, noWater } from "../test-fixtures";
 
 // trackedDay falls on 2026-08-20, a Thursday; the Friday treat day leaves it an ordinary day.
 const TREAT_DAY = { weekday: "FRI" };
@@ -29,7 +29,7 @@ describe("DayView", () => {
   it("states explicitly that a day without meals was not tracked", () => {
     render(<DayView questionnaire={trackerQuestionnaire} treatDay={TREAT_DAY} expandLabels={false}
                     day={{ date: "2026-08-19", meals: [],
-                           derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 } }}
+                           derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater }}
                     onClose={vi.fn()} />);
     expect(screen.getByText("לא נרשמו ארוחות ביום זה")).toBeInTheDocument();
     expect(screen.queryByText(/חלון:/)).toBeNull();

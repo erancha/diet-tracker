@@ -7,7 +7,7 @@ import { crossesScoreBound, type CrossedDays } from "./violations";
  * off it, since a crossing naming yesterday also offers the way to yesterday's day view.
  *
  * A closed day is judged on its recorded score; a day still open, on the score its meals so far
- * derive — yesterday reaches here still open when it was never closed.
+ * derive — yesterday reaches here still open before the close bound, or when it holds no meals.
  */
 export function signInCrossedDays(questionnaire: Questionnaire,
                                   history: HistoryResponse): CrossedDays | null {

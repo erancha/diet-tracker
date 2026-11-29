@@ -66,6 +66,22 @@ describe("createApi", () => {
     expect(JSON.parse(init.body)).toEqual(meal);
   });
 
+  it("posts water with its amount and day, and deletes an entry under the day's own path", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = createApi(cfg, tokens);
+
+    await api.addWater("2026-08-20", 330);
+    await api.deleteWater("2026-08-20", "09:40:00-abc");
+
+    const [[addUrl, add], [deleteUrl, remove]] = fetchMock.mock.calls;
+    expect(addUrl).toBe("https://api.example.com/water");
+    expect(add.method).toBe("POST");
+    expect(JSON.parse(add.body)).toEqual({ cc: 330, date: "2026-08-20" });
+    expect(deleteUrl).toBe("https://api.example.com/water/2026-08-20/09:40:00-abc");
+    expect(remove.method).toBe("DELETE");
+  });
+
   it("puts a weight under the collection path and the target under its own", async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
       new Response('{"target": null, "entries": []}'));

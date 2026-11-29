@@ -49,10 +49,13 @@ cognito_stack_parameters() {
 # $1: the frontend's CloudFront URL, empty before the app stack's first deploy; $2, $3: the
 # Cognito stack's user pool id and client id.
 #
-# The treat day's weekday and the morning hour are declared in config/app.json and lifted into
-# stack parameters because an EventBridge cron expression is fixed when the stack deploys.
+# The treat day's weekday, the morning hour and the close bound are declared in config/app.json
+# and lifted into stack parameters because an EventBridge cron expression is fixed when the stack
+# deploys. The close bound is an "HH:MM" there and cron's "minute hour" here.
 app_stack_parameters() {
     local frontend_url="$1" user_pool_id="$2" user_pool_client_id="$3"
+    local close_until
+    close_until="$(app_config "['day_close']['close_until']")"
     local origins="$LOCAL_FRONTEND_URL"
     [[ -z "$frontend_url" ]] || origins+=",$frontend_url"
     APP_PARAMETERS=(
@@ -63,6 +66,7 @@ app_stack_parameters() {
         "UserPoolClientId=$user_pool_client_id"
         "TreatDayWeekday=$(app_config "['treat_day']['weekday']")"
         "MorningHour=$(app_config "['morning_notifications']['hour']")"
+        "CloseUntilCron=$((10#${close_until#*:})) $((10#${close_until%:*}))"
         "RagApiUrl=$RAG_API_URL"
         "ChatDailyLimit=$CHAT_DAILY_LIMIT"
         "ChatDailyLimitOverrides=$CHAT_DAILY_LIMIT_OVERRIDES"

@@ -6,9 +6,9 @@ import urllib.error
 import boto3
 import pytest
 
-from conftest import APP_CONFIG, meal
+from conftest import APP_CONFIG, meal, signed_up, user_pool
 
-from common import appconfig, chat_history, debrief, notify, rules, undelivered
+from common import appconfig, chat_history, day_close, debrief, notify, rules, undelivered, water
 from common.dates import days_before, today
 from common.store import Store
 from common.users import User
@@ -62,6 +62,7 @@ def env(monkeypatch, ddb, answering):
         ses=boto3.client("ses", region_name="eu-central-1"),
         undelivered=ddb.Table("undelivered"),
         chat_history=ddb.Table("chat_history"),
+        water=ddb.Table("water"),
         sender="me@x.com", app_url="https://app.example",
         rag_url="https://rag.example", rag_key="the-key",
         question_queue=boto3.resource("sqs", region_name="eu-central-1").create_queue(
@@ -632,3 +633,137 @@ def test_an_empty_week_stores_no_chat(env):
     _run_weekly(e)
 
     assert chat_history.turns(e.chat_history, "u1") == []
+
+
+# The automatic close runs at the close bound of the day after the one it closes.
+CLOSED_DAY, CLOSE_RUNS_ON = "2026-11-27", "2026-11-28"
+DAY_MEALS = [meal(f"{CLOSED_DAY}T09:00:00+02:00", "carb_grade_3", vegetables=True),
+             meal(f"{CLOSED_DAY}T19:00:00+02:00", "carb_grade_2")]
+
+
+def _at(monkeypatch, clock, day=CLOSE_RUNS_ON):
+    monkeypatch.setattr("common.dates.today", lambda: day)
+    monkeypatch.setattr("common.dates.clock_time", lambda: clock)
+
+
+def _auto_close(e, monkeypatch, clock="02:00"):
+    _at(monkeypatch, clock)
+    nudge._auto_close(e)
+
+
+def _record(e, sub, day=CLOSED_DAY):
+    return e.store.get_days_range(sub, day, day)
+
+
+def test_auto_close_stores_the_day_from_its_meals_and_water(env, monkeypatch):
+    e, sent = env
+    for recorded in DAY_MEALS:
+        e.store.add_meal("u1", CLOSED_DAY, recorded)
+    for at in ("08:00", "11:00", "14:00", "17:00", "20:00"):
+        water.add(e.water, "u1", CLOSED_DAY, 500, f"{CLOSED_DAY}T{at}:00+02:00")
+    water.add(e.water, "u1", CLOSED_DAY, 330, f"{CLOSED_DAY}T21:00:00+02:00")
+    _auto_close(e, monkeypatch)
+    answers = _record(e, "u1")[CLOSED_DAY]
+    assert answers == day_close.floors(e.questionnaire, DAY_MEALS, 2830)
+    assert answers["drinking"] == 3 and answers["meals"] == 2
+    item = e.store._days.get_item(Key={"pk": "u1", "sk": CLOSED_DAY})["Item"]
+    assert item["questionnaire_version"] == e.questionnaire.version
+
+
+def test_auto_close_with_no_water_stores_under_two_and_a_half_litres(env, monkeypatch):
+    e, sent = env
+    e.store.add_meal("u1", CLOSED_DAY, DAY_MEALS[0])
+    _auto_close(e, monkeypatch)
+    assert _record(e, "u1")[CLOSED_DAY]["drinking"] == 2.0
+
+
+def test_auto_close_includes_a_meal_timed_past_midnight(env, monkeypatch):
+    e, sent = env
+    e.store.add_meal("u1", CLOSED_DAY, DAY_MEALS[1])
+    e.store.add_meal("u1", CLOSED_DAY, meal(f"{CLOSE_RUNS_ON}T00:30:00+02:00", "carb_grade_2"))
+    _auto_close(e, monkeypatch)
+    answers = _record(e, "u1")[CLOSED_DAY]
+    assert answers["meals"] == 2 and answers["eating_window"] > 0
+    assert _record(e, "u1", CLOSE_RUNS_ON) == {}
+
+
+def test_auto_close_leaves_a_day_closed_by_hand_as_it_was(env, monkeypatch):
+    e, sent = env
+    e.store.add_meal("u1", CLOSED_DAY, DAY_MEALS[0])
+    water.add(e.water, "u1", CLOSED_DAY, 500, f"{CLOSED_DAY}T08:00:00+02:00")
+    by_hand = {**CLEAN, "drinking": 4}
+    e.store.put_day("u1", CLOSED_DAY, by_hand, 1, "by-hand")
+    _auto_close(e, monkeypatch)
+    assert _record(e, "u1")[CLOSED_DAY] == by_hand
+    item = e.store._days.get_item(Key={"pk": "u1", "sk": CLOSED_DAY})["Item"]
+    assert item["submitted_at"] == "by-hand"
+
+
+def test_auto_close_leaves_a_day_without_meals_unrecorded(env, monkeypatch):
+    e, sent = env
+    water.add(e.water, "u1", CLOSED_DAY, 500, f"{CLOSED_DAY}T08:00:00+02:00")
+    _auto_close(e, monkeypatch)
+    assert _record(e, "u1") == {} and _record(e, "u2") == {}
+
+
+def test_auto_close_closes_each_users_own_day_and_sends_nothing(env, monkeypatch):
+    e, sent = env
+    e.store.add_meal("u1", CLOSED_DAY, DAY_MEALS[0])
+    e.store.add_meal("u2", CLOSED_DAY, DAY_MEALS[1])
+    _auto_close(e, monkeypatch)
+    assert CLOSED_DAY in _record(e, "u1") and CLOSED_DAY in _record(e, "u2")
+    assert sent == []
+
+
+def test_auto_close_reaches_a_user_who_muted_notifications(env, monkeypatch):
+    e, sent = env
+    cognito, pool_id = user_pool(monkeypatch)
+    muted = signed_up(cognito, pool_id, "muted@gmail.com")
+    e.store.set_muted(muted, True)
+    e.store.add_meal(muted, CLOSED_DAY, DAY_MEALS[0])
+    monkeypatch.setattr(nudge, "_build_env",
+                        lambda audience: dataclasses.replace(e, users=audience(e.store)))
+    _at(monkeypatch, "02:00")
+    nudge.handler({"job": "auto_close"}, None)
+    assert CLOSED_DAY in _record(e, muted)
+
+
+def test_the_messaging_jobs_still_skip_a_muted_user(env, monkeypatch):
+    e, sent = env
+    cognito, pool_id = user_pool(monkeypatch)
+    e.store.set_muted(signed_up(cognito, pool_id, "muted@gmail.com"), True)
+    monkeypatch.setattr(nudge, "_build_env",
+                        lambda audience: dataclasses.replace(e, users=audience(e.store)))
+    nudge.handler({"job": "last_call"}, None)
+    assert sent == []
+
+
+def test_auto_close_run_before_the_bound_leaves_the_day_still_open_to_closing(env, monkeypatch):
+    e, sent = env
+    e.store.add_meal("u1", CLOSED_DAY, DAY_MEALS[0])
+    _auto_close(e, monkeypatch, clock="00:30")
+    assert _record(e, "u1") == {}
+
+
+def test_auto_close_catches_up_a_day_a_missed_night_left_open(env, monkeypatch):
+    # The schedule skips a night whose local 02:00 does not exist, the clocks' spring change.
+    e, sent = env
+    missed, too_old = days_before(CLOSED_DAY, 2), days_before(CLOSED_DAY, 3)
+    for day in (missed, too_old):
+        e.store.add_meal("u1", day, meal(f"{day}T09:00:00+02:00", "carb_grade_3"))
+    _auto_close(e, monkeypatch)
+    assert missed in _record(e, "u1", missed)
+    assert _record(e, "u1", too_old) == {}
+
+
+def test_auto_close_closes_the_other_users_when_one_users_day_fails_and_then_fails_loudly(
+        env, monkeypatch):
+    e, sent = env
+    e.store.add_meal("u1", CLOSED_DAY, DAY_MEALS[0])
+    e.store.add_meal("u2", CLOSED_DAY, DAY_MEALS[1])
+    e.store._meals.put_item(Item={"pk": "u1", "sk": f"{CLOSED_DAY}#99:00:00-bad", "at": "x",
+                                  "carbs_choice": "no_such_grade"})
+    with pytest.raises(RuntimeError, match="a@gmail.com"):
+        _auto_close(e, monkeypatch)
+    assert _record(e, "u1") == {}
+    assert CLOSED_DAY in _record(e, "u2")

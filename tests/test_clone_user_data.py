@@ -45,6 +45,7 @@ def seed(stack, sub):
     t["DaysTable"].put_item(Item={"pk": sub, "sk": "2026-09-20", "answers": {"carbs": 3}})
     t["MealsTable"].put_item(Item={"pk": sub, "sk": "2026-09-20#09:00:00-abc", "carbs": "g1"})
     t["WeightsTable"].put_item(Item={"pk": sub, "sk": "target", "kg": 70})
+    t["WaterTable"].put_item(Item={"pk": sub, "sk": "2026-09-20#09:40:00-abc", "cc": 500})
     t["ChatHistoryTable"].put_item(Item={"pk": sub, "sk": "2026-09-20T08:00:00Z",
                                          "question": "q", "visibility": "public"})
     t["UndeliveredTable"].put_item(Item={"pk": sub, "sk": "2026-09-20T09:00:00Z", "body": "b"})

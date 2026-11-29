@@ -144,14 +144,27 @@ view's score.
 
 ## Day lifecycle
 
-- **Water-close** — the tracker's close button is the only way a day closes, offered once the
+- **Water-close** — the tracker's close button closes a day, offered once the
   recorded meals span the minimum eating window (`day_close.min_window_hours`) or, for a day
   holding any meal, once the clock passes the evening bound (`day_close.close_from`): a short
   eating day is a legitimate day once the evening is in. It asks for water alone: every other
   value is the derived reading of the meal log. A day never tracked at all stays unrecorded.
+- **Recorded water** — water may also be recorded as it is drunk, one tap per amount
+  (`water.amounts_cc`), into the day the tracker targets. Recording is optional, and the close
+  still asks its water question. The day's recorded total maps to the water answer nearest it,
+  a total midway between two answers going to the higher: with answers of 2.5, 3, 3.5 and 4
+  litres above "under 2.5" (valued 2), 2.25 litres counts as 2.5 and 2.75 as 3. That answer is
+  the water floor: the close offers no answer below it.
 - **Close validation** — the server re-derives the closing day from its stored meals and rejects
   figures below that derivation, so the meal log stays the authority over what a closed day
-  claims.
+  claims. It holds the water answer to the water floor the same way.
+- **Automatic close** — at `day_close.close_until`, a day that holds meals and was left open is
+  closed by a scheduled job. Its record holds the meal log's derived values and the water floor,
+  which is "under 2.5" when no water was recorded, and is stored as a day closed by hand is. The
+  morning debrief therefore judges it too. It is stored at the moment the close and delete
+  bounds have both passed, so it cannot be reopened. A day without meals stays unrecorded,
+  whatever water it holds. The job also closes a day of the two nights before that is still
+  open with meals, so a night on which it did not run costs a day only a late close.
 - **Reopening** — a closed day keeps the tracker on screen: its meals stay readable, as in the
   history table's day view, behind an add-meal control and the last meal's edit control, either
   of which asks to reopen the eating window. Confirming deletes the day's record — the same
@@ -251,13 +264,15 @@ Its `morning_notifications` element holds the hour the morning job fires at — 
 reminder declares no hour or weekday of its own, and the loader rejects a `weigh_in` element
 under `weight`, so neither can be stated twice — and, under `debrief`, the two factors of the
 heavy-day bound at which yesterday earns its debrief, on an ordinary day and on the treat day.
+Its `water` element holds the amounts, in cc, one tap of the tracker's water control records.
 Its `weight` element holds the chart's opening span and the kilogram bounds both the API and the
 frontend input constrain to. Like `chat`, the `treat_day` element is read by the frontend straight
 from the file; unlike it, the nudge Lambda reads it too.
 
 Both runtimes read the same file: the Lambda package carries it, and the frontend fetches it from
-its own origin. The treat day and the morning hour are the one part `scripts/deploy.sh` also lifts
-out at deploy time, because an EventBridge cron expression is fixed when the stack deploys. The
+its own origin. The treat day, the morning hour and the close bound (`day_close.close_until`,
+when the automatic close fires) are the one part `scripts/deploy.sh` also lifts out at deploy
+time, because an EventBridge cron expression is fixed when the stack deploys. The
 recap schedule builds on the weekday parameter, and the morning job reads the weekday itself, so
 retargeting the treat day carries the weigh-in reminder and the recap to the new day with it.
 
@@ -342,7 +357,7 @@ how they run: the schedules behind these times, the queue, the retries, delivery
   judges yesterday's closed record for the **debrief of a heavy day**: a day whose score reached
   the heavy-day bound times `morning_notifications.debrief.score_factor` (1.5, so 18 against the
   bound of 12), or times `treat_day_score_factor` (2) when yesterday was the treat day, whose
-  treat meal is expected to cost. A day left unclosed has no record to judge and earns none. For
+  treat meal is expected to cost. A day without meals has no record to judge and earns none. For
   each user who earned one, the answering service is asked on the user's behalf — one fixed
   question naming the day and its score and asking why the fall happened and what the one step
   for today is, over the same recent-data block a question typed in the app carries, so

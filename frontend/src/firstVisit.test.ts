@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { isFirstVisit } from "./firstVisit";
 import type { DayPayload, HistoryResponse, Meal, WeightPayload } from "./types";
+import { noWater } from "./test-fixtures";
 
 const emptyDay = (date: string): DayPayload => ({
   date,
   meals: [],
-  derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 },
+  derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater,
 });
 
 const meal: Meal = {

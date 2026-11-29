@@ -1,5 +1,6 @@
-"""HTTP API handler: day submission with meal-derived floors, history with per-day read-only
-lookups, day deletion, intraday meal reporting with whole-meal corrections, the weight log —
+"""HTTP API handler: day submission held to the floors the day's meals and recorded water set,
+history with per-day read-only lookups, day deletion, intraday meal reporting with whole-meal
+corrections, the water recorded as it is drunk, the weight log —
 measurements and the target the chart reads them against — the account's own opt-out from
 being notified at all, the dismissal of a message SES refused to deliver, and the admin's
 per-user activity overview.
@@ -9,15 +10,14 @@ verified — the request body never names a user."""
 
 import json
 import os
-from dataclasses import asdict
 from datetime import date, datetime, timedelta
 
 import boto3
 
-from common import (appconfig, chat_history, dates, notify, ses_identity, undelivered, users,
-                    weight)
+from common import (appconfig, chat_history, dates, day_close, notify, ses_identity,
+                    undelivered, users, water, weight)
 from common.dates import closing_day, days_before, meal_day, now_iso, today
-from common.derive import derive, excluded_by_day, excluded_points
+from common.derive import excluded_by_day, excluded_points
 from common.log import get_logger
 from common.store import Store
 from common.webapi import response as _response
@@ -51,6 +51,10 @@ def handler(event, context):
                             json.loads(event["body"]))
     if route == "DELETE /meals/{date}/{id}":
         return _delete_meal(sub, event["pathParameters"]["date"], event["pathParameters"]["id"])
+    if route == "POST /water":
+        return _add_water(sub, json.loads(event["body"]))
+    if route == "DELETE /water/{date}/{id}":
+        return _delete_water(sub, event["pathParameters"]["date"], event["pathParameters"]["id"])
     if route == "GET /weight":
         return _weight(sub)
     if route == "PUT /weight":
@@ -79,6 +83,10 @@ def _questionnaire():
 def _store():
     return Store(os.environ["DAYS_TABLE"], os.environ["MEALS_TABLE"], os.environ["STATE_TABLE"],
                  os.environ["WEIGHTS_TABLE"])
+
+
+def _water_table():
+    return boto3.resource("dynamodb").Table(os.environ["WATER_TABLE"])
 
 
 def _undelivered_table():
@@ -111,18 +119,17 @@ def _reject_outside_window(chosen, allowed):
 
 
 def _day_payload(store, questionnaire, sub, day) -> dict:
-    """The tracker's view of one day: its meals and the derived values, which double as the
-    day-end floors."""
+    """The tracker's view of one day: its meals and their derived values, and its recorded water
+    with the floor the total sets. The derived values and that floor are the day-end floors."""
     meals = store.get_meals(sub, day)
+    entries = water.entries(_water_table(), sub, day)
+    total = water.total_cc(entries)
+    floors = day_close.floors(questionnaire, meals, total)
     return {"date": day, "meals": meals,
-            "derived": asdict(derive(meals, questionnaire.carb_weights(),
-                                     questionnaire.addition_values(),
-                                     questionnaire.addition_allowances(),
-                                     questionnaire.amounts(),
-                                     questionnaire.portions(),
-                                     questionnaire.second_source(),
-                                     questionnaire.excluded(),
-                                     questionnaire.extra_fruit()))}
+            "derived": {field: floor for field, floor in floors.items()
+                        if field != day_close.WATER_QUESTION},
+            "water": {"entries": entries, "total_cc": total,
+                      "floor": floors[day_close.WATER_QUESTION]}}
 
 
 def _submit(sub, body):
@@ -135,16 +142,13 @@ def _submit(sub, body):
     if rejection:
         return rejection
     store = _store()
-    floors = derive(store.get_meals(sub, chosen), questionnaire.carb_weights(),
-                    questionnaire.addition_values(), questionnaire.addition_allowances(),
-                    questionnaire.amounts(), questionnaire.portions(),
-                    questionnaire.second_source(),
-                    questionnaire.excluded(), questionnaire.extra_fruit())
+    floors = day_close.floors(questionnaire, store.get_meals(sub, chosen),
+                              water.total_cc(water.entries(_water_table(), sub, chosen)))
     try:
-        questionnaire.validate_answers(answers, floors=asdict(floors))
+        questionnaire.validate_answers(answers, floors=floors)
     except ValueError as error:
         return _response(400, {"error": str(error)})
-    for field, floor in asdict(floors).items():
+    for field, floor in floors.items():
         # 1e-9 absorbs float representation noise; a genuinely lower value still rejects.
         if answers[field] < floor - 1e-9:
             return _response(400, {
@@ -384,6 +388,41 @@ def _weight_payload(store, sub) -> dict:
     return {"target": store.get_target(sub),
             "entries": [{"date": day, **measurement}
                         for day, measurement in sorted(weights.items())]}
+
+
+def _add_water(sub, body):
+    """Records one amount of water, drunk now, in the day the tracker targets."""
+    config = _config()
+    day, allowed = _grace_window(config.day_close.close_until)
+    chosen = body.get("date", day)
+    rejection = _reject_outside_window(chosen, allowed)
+    if rejection is not None:
+        return rejection
+    cc = body["cc"]
+    amounts = config.water.amounts_cc
+    if isinstance(cc, bool) or not isinstance(cc, int) or cc not in amounts:
+        return _response(400, {"error": f"cc must be one of {list(amounts)}"})
+    store = _store()
+    if store.has_day(sub, chosen):
+        return _response(409, {"error": f"{chosen} is already submitted"})
+    water.add(_water_table(), sub, chosen, cc, now_iso())
+    return _response(200, _day_payload(store, config.questionnaire, sub, chosen))
+
+
+def _delete_water(sub, date, entry_id):
+    config = _config()
+    _, allowed = _grace_window(config.day_close.close_until)
+    outside = _reject_outside_window(date, allowed)
+    if outside is not None:
+        return outside
+    store = _store()
+    if store.has_day(sub, date):
+        return _response(409, {"error": f"{date} is already submitted"})
+    try:
+        water.delete(_water_table(), sub, date, entry_id)
+    except KeyError:
+        return _response(404, {"error": f"no water entry {entry_id!r} for {date}"})
+    return _response(200, _day_payload(store, config.questionnaire, sub, date))
 
 
 def _weight(sub):

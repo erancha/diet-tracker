@@ -140,6 +140,12 @@ export interface MealsSettings {
   max_per_day: number;
 }
 
+export interface WaterSettings {
+  // The amounts, in cc, the tracker's water control offers, in display order; the API accepts
+  // exactly these.
+  amounts_cc: number[];
+}
+
 // Small-hours grace bounds for the previous day, zero-padded "HH:MM" wall-clock times mirroring
 // DayCloseConfig in src/common/appconfig.py: until close_until the tracker still targets an
 // unclosed yesterday, and until delete_until (never later than close_until) its record may still
@@ -170,6 +176,7 @@ export interface AppConfigFile {
   questionnaire: Questionnaire;
   weight: WeightSettings;
   meals: MealsSettings;
+  water: WaterSettings;
   next_meal: NextMealSettings;
   day_close: DayCloseSettings;
   treat_day: TreatDaySettings;
@@ -236,10 +243,26 @@ export type Derived = {
   fat: number;
 }
 
+// One amount of water recorded as it was drunk.
+export interface WaterEntry {
+  id: string;
+  at: string;
+  cc: number;
+}
+
+// A day's recorded water: its entries oldest first, what they sum to, and the value of the water
+// answer the total reaches, below which the close offers no answer.
+export interface DayWater {
+  entries: WaterEntry[];
+  total_cc: number;
+  floor: number;
+}
+
 export interface DayPayload {
   date: string;
   meals: Meal[];
   derived: Derived;
+  water: DayWater;
 }
 
 export interface Day {

@@ -141,6 +141,8 @@ def test_schedule_defaults_agree_with_the_app_config():
     config = appconfig.load(APP_CONFIG)
     assert parameters["TreatDayWeekday"]["Default"] == config.treat_day.weekday
     assert parameters["MorningHour"]["Default"] == config.morning_notifications.hour
+    hour, minute = config.day_close.close_until.split(":")
+    assert parameters["CloseUntilCron"]["Default"] == f"{int(minute)} {int(hour)}"
 
 
 def test_the_weekday_deploy_passes_the_schedules_is_the_treat_day():
@@ -179,7 +181,7 @@ def test_every_scheduled_job_name_is_one_the_nudge_handler_dispatches():
     scheduled = {json.loads(resource["Properties"]["Target"]["Input"])["job"]
                  for resource in template["Resources"].values()
                  if resource["Type"] == "AWS::Scheduler::Schedule"}
-    assert scheduled == {"last_call", "weekly", "morning_notifications"}
+    assert scheduled == {"last_call", "weekly", "morning_notifications", "auto_close"}
 
 
 def test_every_parameter_a_schedule_reads_is_passed_on_deploy():
@@ -214,3 +216,30 @@ def test_the_next_meal_recommendation_is_routed_to_the_chat_function():
     routes = {(e["Properties"]["Method"], e["Properties"]["Path"])
               for e in chat_function["Events"].values() if e["Type"] == "HttpApi"}
     assert ("POST", "/chat/recommendation") in routes
+
+
+def test_the_api_function_routes_and_stores_recorded_water():
+    # The water routes need the route, the table's name in the environment and the right to
+    # write it; a missing one surfaces only on the first tap against a deployed stack.
+    template = _load_template()
+    api_function = template["Resources"]["ApiFunction"]["Properties"]
+    routes = {(e["Properties"]["Method"], e["Properties"]["Path"])
+              for e in api_function["Events"].values() if e["Type"] == "HttpApi"}
+    assert {("POST", "/water"), ("DELETE", "/water/{date}/{id}")} <= routes
+    assert {"DynamoDBCrudPolicy": {"TableName": "WaterTable"}} in api_function["Policies"]
+    assert template["Globals"]["Function"]["Environment"]["Variables"]["WATER_TABLE"] == "WaterTable"
+    water_table = template["Resources"]["WaterTable"]["Properties"]
+    assert water_table["KeySchema"] == template["Resources"]["MealsTable"]["Properties"]["KeySchema"]
+
+
+def test_the_automatic_close_fires_daily_at_the_close_bound_and_can_read_the_water():
+    # The job stores a day from its meals and recorded water at day_close.close_until; the
+    # minute and hour come from the parameter deploy.sh lifts out of config/app.json.
+    template = _load_template()
+    schedule = template["Resources"]["AutoCloseSchedule"]["Properties"]
+    assert schedule["ScheduleExpression"] == "cron(${CloseUntilCron} * * ? *)"
+    assert schedule["ScheduleExpressionTimezone"] == "Asia/Jerusalem"
+    assert schedule["Target"]["Input"] == '{"job": "auto_close"}'
+    policies = template["Resources"]["NudgeFunction"]["Properties"]["Policies"]
+    assert {"DynamoDBReadPolicy": {"TableName": "WaterTable"}} in policies
+    assert {"DynamoDBCrudPolicy": {"TableName": "DaysTable"}} in policies

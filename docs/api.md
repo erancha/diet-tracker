@@ -18,19 +18,26 @@ The api function (`src/handlers/api.py`) has a 30-second time limit:
 
 - **Days** — `POST /days` closes a day with its `answers` (`date` optional, today by default); it
   is a 400 outside the [small-hours grace window](domain-rules.md#day-lifecycle) or below the
-  floors derived from the day's meals. `GET /days` returns the last 30 days' records with their
-  excluded points, today's and yesterday's meals with their derived values, and what the header
+  floors the day's meals and recorded water set. `GET /days` returns the last 30 days' records
+  with their excluded points, today's and yesterday's meals with their derived values and
+  recorded water, and what the header
   shows: `muted`, the undelivered messages, and `email_verified`, whether SES delivers to the
   caller's address (asked of SES again at most once a minute). `GET /days/{date}` returns any
-  stored day's meals and derived values, read-only. `DELETE /days/{date}` removes a record; it is
-  a 400 outside the grace window, which for a deletion shuts at the earlier
-  `day_close.delete_until`.
+  stored day's meals, derived values and recorded water, read-only. `DELETE /days/{date}`
+  removes a record; it is a 400 outside the grace window, which for a deletion shuts at the
+  earlier `day_close.delete_until`.
 - **Meals** — `POST /meals` records one meal; its day comes from its timestamp, which carries a
   UTC offset. `PUT /meals/{date}/{id}` and `DELETE /meals/{date}/{id}` replace or remove one, the
   replacement free to change the time within the same day. Each is a 400 outside the grace window
   or for a field the [scoring rules](domain-rules.md#meal-log-and-scoring) do not allow, a 409 on
   a closed day or, for a new meal, on a day already holding `meals.max_per_day`, and answers the
   day's meals and derived values.
+- **Water** — `POST /water` records one amount of water, `cc`, drunk now (`date` optional, today
+  by default); `DELETE /water/{date}/{id}` removes one recorded amount. Each is a 400 outside the
+  grace window, as is a `cc` that is not one of `water.amounts_cc`; a 409 on a closed day; a
+  deletion is a 404 for an entry the day does not hold. Each answers the day as the meal routes
+  do, with `water`: the day's `entries`, their `total_cc` and the `floor` the total sets under
+  the close's water answer ([Day lifecycle](domain-rules.md#day-lifecycle)).
 - **Weight** — `GET /weight` returns the target (null when unset) and every measurement in date
   order. `PUT /weight` records today's `kg`, stamped with the clock's time, and
   `PUT /weight/target` sets the target; both are a 400 outside `weight.limits`.

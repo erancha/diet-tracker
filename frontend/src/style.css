@@ -645,9 +645,32 @@ main:not(.intro-0, .intro-1, .intro-2, .intro-3, .intro-4) .weight .section-togg
    without shrinking away from its arrow. */
 .meal-form .section-toggle:has(.meal-add-warn) { --btn-fg: #8e1b1b; }
 .section-toggle .meal-add-warn { color: inherit; font-weight: 700; font-size: calc(1em - 1px); }
-/* The controls that ride the tracker's title row — closing the day, reopening a closed one, and
-   the folded meal toggle once one more meal is discouraged — share the row's baseline at the heading's far end. */
-.tracker-controls { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.75rem; }
+/* The controls that ride the tracker's title row — recording water, closing the day, reopening a
+   closed one, and the folded meal toggle once one more meal is discouraged — share the row's
+   baseline at the heading's far end. */
+.tracker-controls { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.75rem;
+                    position: relative; }
+/* The water control rides the same row. Its bar and entries hang under the row as one floating
+   card, anchored to the row's far end rather than to the control: wherever the control lands as
+   the row wraps, the card opens toward the page's middle and stays on a phone's screen. */
+.water-log { align-self: center; }
+.water-toggle { align-items: center; gap: 0.2rem; --btn-fg: #1976d2; }
+.water-toggle[aria-expanded="true"]:not(:disabled) { --btn-bg: #dfe4e6; }
+.water-total { font-size: calc(1rem - 2px); font-weight: 700; }
+.water-panel {
+  position: absolute; top: 100%; inset-inline-end: 0; z-index: 10; margin-top: 0.3rem;
+  min-width: max-content; padding: 0.4rem;
+  background: #fff; border: 1px solid #e0e0da; border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.13);
+}
+.water-bar { display: flex; align-items: center; gap: 0.4rem; }
+.water-entries { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid;
+                 grid-template-columns: repeat(3, max-content); column-gap: 1rem;
+                 font-size: calc(1rem - 2px); }
+.water-entries li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
+                    align-items: center; }
+.water-entries .glyph { --btn-fg: #8a8a8a; justify-self: end; }
+.water-empty { margin: 0.4rem 0 0; font-size: calc(1rem - 2px); color: var(--muted-text); }
 /* On a phone the controls wrap under the title, and this keeps them off the dashboard line. */
 .day-tracker > .section-header { margin-bottom: 0.75rem; }
 /* Lifted into the tracker's title row, the folded toggle sits on that row's baseline, 6px under

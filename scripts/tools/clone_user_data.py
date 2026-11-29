@@ -26,7 +26,8 @@ PRODUCTION_APP = "diet-tracker"
 # pk/sk tables holding a user's rows under pk = sub. The chat quota table is left out: its rows
 # are per-day counters that expire on their own, and a copied one would only cap the target's
 # questions for the day.
-ROW_TABLES = ("DaysTable", "MealsTable", "WeightsTable", "ChatHistoryTable", "UndeliveredTable")
+ROW_TABLES = ("DaysTable", "MealsTable", "WaterTable", "WeightsTable", "ChatHistoryTable",
+              "UndeliveredTable")
 # A fictive account gets no refused-email messages: those belong to the real address.
 FICTIVE_ROW_TABLES = tuple(t for t in ROW_TABLES if t != "UndeliveredTable")
 STATE_TABLE = "NudgeStateTable"

@@ -53,7 +53,7 @@ SUB=$(aws cognito-idp admin-get-user --user-pool-id "$POOL" --username "$USERNAM
   --query "UserAttributes[?Name=='sub'].Value" --output text)
 
 # The tables holding the user's rows under pk/sk, and the pk-only table beside them.
-ROW_TABLES="DaysTable MealsTable WeightsTable UndeliveredTable"
+ROW_TABLES="DaysTable MealsTable WaterTable WeightsTable UndeliveredTable"
 STATE_TABLE="NudgeStateTable"
 
 table() {

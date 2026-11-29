@@ -3,7 +3,7 @@ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "../api";
 import { isoDate, weekdayDdmmLabel, yesterdayOf } from "../dates";
-import { trackerQuestionnaire } from "../test-fixtures";
+import { trackerQuestionnaire, noWater } from "../test-fixtures";
 import type { AppConfigFile, DayPayload } from "../types";
 import { STORAGE_KEY } from "../viewMode";
 import { STORAGE_KEY as GRADE_LABELS_KEY } from "../gradeLabels";
@@ -16,6 +16,7 @@ const CONFIG: AppConfigFile = {
   questionnaire: trackerQuestionnaire,
   weight: { chart_months: 3, limits: { min_kg: 40, max_kg: 200 } },
   meals: { max_per_day: 4 },
+  water: { amounts_cc: [200, 300, 400, 500] },
   next_meal: { suggest_before_hours: 1, reuse_within_hours: 1 },
   day_close: { close_until: "02:00", delete_until: "01:30", min_window_hours: 6, close_from: "20:00", highlight_from: "22:00" },
   treat_day: { weekday: "FRI" },
@@ -23,7 +24,7 @@ const CONFIG: AppConfigFile = {
 };
 
 function emptyDay(date: string): DayPayload {
-  return { date, meals: [], derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 } };
+  return { date, meals: [], derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater };
 }
 
 // A day whose meals are worth targeting: one recorded meal, derived accordingly.
@@ -32,7 +33,7 @@ function trackedDay(date: string): DayPayload {
     date,
     meals: [{ id: "m", at: `${date}T21:00:00+03:00`, carbs_choice: "no_carbs", vegetables: false,
               fruit: false, fat_servings: 0, additions: [], portion: null, second_source: null }],
-    derived: { carbs: 0, meals: 1, vegetables: 0, eating_window: 0, fat: 0 },
+    derived: { carbs: 0, meals: 1, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater,
   };
 }
 
@@ -52,7 +53,8 @@ function api(days: Partial<Awaited<ReturnType<Api["getDays"]>>> = {}): Api {
     // The admin section opens expanded, so its listing is a mounting read like the others.
     getAdminActivity: vi.fn().mockResolvedValue({ users: [] }),
     getDay: vi.fn(), submitDay: vi.fn(), deleteDay: vi.fn(), addMeal: vi.fn(),
-    updateMeal: vi.fn(), deleteMeal: vi.fn(), recordWeight: vi.fn(), setWeightTarget: vi.fn(),
+    updateMeal: vi.fn(), deleteMeal: vi.fn(), addWater: vi.fn(), deleteWater: vi.fn(),
+    recordWeight: vi.fn(), setWeightTarget: vi.fn(),
     deleteWeight: vi.fn(), setMuted: vi.fn(), ask: vi.fn(), recommendNextMeal: vi.fn(),
     deleteChatTurn: vi.fn(), summarizeChatTurn: vi.fn(),
     setChatVisibility: vi.fn(), clearChatVisibility: vi.fn(), getPublicChats: vi.fn(),
@@ -613,7 +615,7 @@ describe("App", () => {
                 fruit: false, fat_servings: 0, additions: [], portion: null, second_source: null },
               { id: "b", at: `${todayStr}T15:00:00+03:00`, carbs_choice: "carb_grade_6", vegetables: false,
                 fruit: false, fat_servings: 0, additions: [], portion: null, second_source: null }],
-      derived: { carbs: 14, meals: 2, vegetables: 0, eating_window: 7, fat: 0 },
+      derived: { carbs: 14, meals: 2, vegetables: 0, eating_window: 7, fat: 0 }, water: noWater,
     };
     const client = api({ today: heavyDay });
     (client.submitDay as ReturnType<typeof vi.fn>).mockResolvedValue({ date: todayStr });

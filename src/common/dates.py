@@ -1,7 +1,7 @@
 """Calendar arithmetic pinned to Asia/Jerusalem — the "day" a submission belongs to is the
 user's local day, regardless of the Lambda's UTC clock."""
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Asia/Jerusalem")
@@ -45,3 +45,14 @@ def meal_day(at: str, until: str) -> str:
     moment = datetime.fromisoformat(at)
     return (moment.date() - timedelta(days=1) if moment.strftime("%H:%M") < until
             else moment.date()).isoformat()
+
+
+def elapsed_in_day(day, at) -> str:
+    """The "HH:MM:SS" a timed entry of a day (a meal, a recorded amount of water) is keyed
+    under: hours elapsed from that day's own midnight, so sort-key order stays chronological. A
+    day stretches into the small hours of the next date, and an entry timed there keys past the
+    twenty-fourth hour rather than back at zero."""
+    elapsed = (datetime.fromisoformat(at).replace(tzinfo=None)
+               - datetime.combine(date.fromisoformat(day), time.min))
+    hours, rest = divmod(int(elapsed.total_seconds()), 3600)
+    return f"{hours:02d}:{rest // 60:02d}:{rest % 60:02d}"

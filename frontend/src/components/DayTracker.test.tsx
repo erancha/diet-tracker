@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DayTracker } from "./DayTracker";
 import { PICK_REVEAL_MS } from "./ChoiceFieldset";
 import type { DayPayload, Questionnaire } from "../types";
-import { dashboardFigure, trackedDay, trackerQuestionnaire as questionnaire } from "../test-fixtures";
+import { dashboardFigure, fixtureQuestionnaire, trackedDay, trackerQuestionnaire as questionnaire, noWater } from "../test-fixtures";
 
 const emptyDay: DayPayload = {
   date: "2026-08-20", meals: [],
-  derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 },
+  derived: { carbs: 0, meals: 0, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater,
 };
 
 // A day whose single meal was recorded the given number of hours before the test runs.
@@ -15,7 +15,7 @@ const dayWithMealHoursAgo = (hours: number): DayPayload => ({
   date: "2026-08-20",
   meals: [{ id: "m", at: new Date(Date.now() - hours * 3_600_000).toISOString(),
             carbs_choice: "no_carbs", vegetables: false, fruit: false, fat_servings: 0, additions: [], portion: null, second_source: null }],
-  derived: { carbs: 0, meals: 1, vegetables: 0, eating_window: 0, fat: 0 },
+  derived: { carbs: 0, meals: 1, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater,
 });
 
 // trackedDay with a derived copy that contradicts its meals: the tracker must recompute from
@@ -72,6 +72,11 @@ const HIGHLIGHT_FROM = "22:00";
 // with a quiet toggle, however old the day fixture's meals are.
 const NO_NUDGE_GAP_HOURS = Infinity;
 
+// The water control's props for cases not about it: the app's own amounts, and nothing recorded
+// or under way.
+const WATER_PROPS = { waterAmountsCc: [200, 300, 400, 500], onAddWater: () => {}, onDeleteWater: () => {},
+                      waterPending: false };
+
 // Higher than any fixture day's meal list, so cases not about the daily cap never fold the
 // recording inputs away.
 const NO_CAP_MEALS = Infinity;
@@ -118,7 +123,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "יומן היום" }))
       .toHaveAttribute("aria-expanded", "true");
   });
@@ -128,7 +133,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "יומן היום" }))
       .toHaveAttribute("aria-expanded", "true");
   });
@@ -138,7 +143,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(dashboardFigure("ציון")).toHaveTextContent("ציון: 4");
     expect(dashboardFigure("ירקות")).toHaveTextContent("ירקות: 1");
     expect(dashboardFigure("חלון")).toHaveTextContent("חלון: 5 שעות");
@@ -151,7 +156,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const button = screen.getByRole("button", { name: "סגירת יום" });
     expect(button.closest(".section-header")).toContainElement(screen.getByRole("button", { name: "יומן היום" }));
   });
@@ -162,12 +167,62 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     fireEvent.click(screen.getByLabelText("3 ליטר"));
     fireEvent.click(screen.getByRole("button", { name: "אישור וסגירה" }));
     expect(onCloseDay).toHaveBeenCalledWith({
       carbs: 4, meals: 2, vegetables: 1, eating_window: 7, fat: 0, drinking: 3 });
+  });
+
+  const renderWithWater = (day: DayPayload, overrides: Partial<Parameters<typeof DayTracker>[0]> = {}) =>
+    render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={day}
+                       firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
+                       onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
+                       onCloseDay={vi.fn()} {...WATER_PROPS} {...overrides} />);
+
+  it("offers the water control on an open day and records the tapped amount", () => {
+    const onAddWater = vi.fn();
+    renderWithWater({ ...emptyDay, water: { entries: [], total_cc: 1230, floor: 2 } }, { onAddWater });
+    const toggle = screen.getByRole("button", { name: /רישום שתיה/ });
+    expect(toggle).toHaveTextContent("1.2");
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "300" }));
+    expect(onAddWater).toHaveBeenCalledExactlyOnceWith(300);
+  });
+
+  it("withholds the water control from a closed day", () => {
+    renderWithWater(trackedDay, { closed: true, onReopenDay: vi.fn() });
+    expect(screen.queryByRole("button", { name: /רישום שתיה/ })).toBeNull();
+  });
+
+  it("offers no water answer below the one the recorded water reaches", () => {
+    // The tracker fixture asks water with one answer; the floor needs answers on both sides.
+    const threeAnswers: Questionnaire = { ...questionnaire, questions: questionnaire.questions.map(
+      (q) => q.id === "drinking" ? fixtureQuestionnaire.questions.find((f) => f.id === "drinking")! : q) };
+    renderWithWater({ ...wideWindowDay, water: { entries: [], total_cc: 2900, floor: 3 } },
+                    { questionnaire: threeAnswers });
+    fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
+    expect(screen.getByLabelText("פחות מ-2.5 ליטר !!")).toBeDisabled();
+    expect(screen.getByLabelText("3 ליטר")).toBeEnabled();
+    expect(screen.getByLabelText("4 ליטר")).toBeEnabled();
+  });
+
+  it("holds the close while the picked water answer sits below water recorded since", () => {
+    const threeAnswers: Questionnaire = { ...questionnaire, questions: questionnaire.questions.map(
+      (q) => q.id === "drinking" ? fixtureQuestionnaire.questions.find((f) => f.id === "drinking")! : q) };
+    const props = { questionnaire: threeAnswers };
+    const { rerender } = renderWithWater(wideWindowDay, props);
+    fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
+    fireEvent.click(screen.getByLabelText("3 ליטר"));
+    expect(screen.getByRole("button", { name: "אישור וסגירה" })).toBeEnabled();
+    rerender(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL}
+                         questionnaire={threeAnswers}
+                         day={{ ...wideWindowDay, water: { entries: [], total_cc: 3800, floor: 4 } }}
+                         firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
+                         onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
+                         onCloseDay={vi.fn()} {...WATER_PROPS} />);
+    expect(screen.getByRole("button", { name: "אישור וסגירה" })).toBeDisabled();
   });
 
   // trackedDay's two meals span under the six-hour window, so only the clock can open its close.
@@ -176,7 +231,7 @@ describe("DayTracker", () => {
                        isToday={isToday} firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
 
   it("withholds close-day from a short-window day before the evening bound", () => {
     atLocalTime(19, 59);
@@ -220,7 +275,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.queryByRole("button", { name: "סגירת יום" })).toBeNull();
   });
 
@@ -229,7 +284,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const time = screen.getByText("09:10");
     expect(time.tagName).toBe("STRONG");
   });
@@ -239,7 +294,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     expect(screen.getByText("פחמימות (דרגת הארוחה)")).toBeInTheDocument();
     expect(screen.queryByText("ציון יומי")).toBeNull();
@@ -251,7 +306,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     expect(screen.queryByRole("button", { name: "שמירת ארוחה" })).toBeNull();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
@@ -274,7 +329,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     // The amount belongs to one addition, so it appears only once that addition is checked.
@@ -294,7 +349,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     // The count and the serving hint appear only once there is a serving to count.
@@ -328,7 +383,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={onUpdateMeal}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 09:10" }));
     expect(screen.getByLabelText("מנת שומן")).toBeChecked();
     expect(screen.getByLabelText("מנות — מנת שומן")).toHaveValue("2");
@@ -345,13 +400,13 @@ describe("DayTracker", () => {
                 vegetables: false, fruit: false,
                 fat_servings: 0, additions: [{ id: "sweet", amount: "little" }], portion: null,
                 second_source: null }],
-      derived: { carbs: 7, meals: 1, vegetables: 0, eating_window: 0, fat: 0 },
+      derived: { carbs: 7, meals: 1, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater,
     };
     render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={day}
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByText("09:10").closest("li")).toHaveTextContent("דרגה 4 · 🍪 · 7");
   });
 
@@ -362,13 +417,13 @@ describe("DayTracker", () => {
                 vegetables: false, fruit: false,
                 fat_servings: 0, additions: [{ id: "sweet", amount: "much" }], portion: null,
                 second_source: null }],
-      derived: { carbs: 9, meals: 1, vegetables: 0, eating_window: 0, fat: 0 },
+      derived: { carbs: 9, meals: 1, vegetables: 0, eating_window: 0, fat: 0 }, water: noWater,
     };
     render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={day}
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 09:10" }));
     expect(screen.getByLabelText("מתוק")).toBeChecked();
     expect(screen.getByLabelText("כמות — מתוק")).toHaveValue("much");
@@ -379,7 +434,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     expect(screen.queryByLabelText(/גודל המנה/)).toBeNull();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
@@ -394,7 +449,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     const offered = Array.from((screen.getByLabelText(/גודל המנה/) as HTMLSelectElement).options)
@@ -418,7 +473,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 6"));
     fireEvent.change(screen.getByLabelText(/גודל המנה/), { target: { value: "small" } });
@@ -444,7 +499,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 6"));
     fireEvent.click(screen.getByRole("button", { name: "שמירת ארוחה" }));
@@ -459,7 +514,7 @@ describe("DayTracker", () => {
                   firstMealHour={NO_NUDGE_HOUR}
                   mealGapHours={NO_NUDGE_GAP_HOURS}
                   onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />;
+                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />;
     const { rerender } = render(tracker(false));
     openMealForm();
     expect(screen.getByLabelText("דרגה 4")).toBeInTheDocument();
@@ -486,7 +541,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
 
     fireEvent.click(screen.getByLabelText("דרגה 2"));
@@ -508,7 +563,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
 
     fireEvent.click(screen.getByLabelText("דרגה 2 (קינואה)"));
@@ -529,7 +584,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "יומן היום" }));
     expect(screen.getByText("09:10")).toBeInTheDocument();
     expect(screen.getByText("13:30")).toBeInTheDocument();
@@ -547,7 +602,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     // No primary picked yet, and a heavy one after: neither plate admits a second source.
     expect(screen.queryByRole("button", { name: "הוספת מקור פחמימה נוסף" })).toBeNull();
@@ -566,7 +621,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -586,7 +641,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -602,7 +657,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -620,7 +675,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -636,7 +691,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -658,7 +713,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -675,7 +730,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 2"));
     revealSecondSource();
@@ -695,7 +750,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={onUpdateMeal}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     expect(secondSourceGroup().getByLabelText("דרגה 6")).toBeChecked();
     expect(screen.getByLabelText(/גודל המנה/)).toHaveValue("small");
@@ -712,7 +767,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4!"));
     fireEvent.click(screen.getByRole("button", { name: "שמירת ארוחה" }));
@@ -725,7 +780,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     expect(screen.getByLabelText("שעת הארוחה")).toHaveValue("12:25");
   });
@@ -737,7 +792,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "13:00" } });
@@ -751,7 +806,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "13:00" } });
@@ -768,7 +823,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "14:00" } });
@@ -781,7 +836,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
-                       onCloseDay={vi.fn()} />);
+                       onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     expect(screen.getByLabelText("שעת הארוחה")).toHaveValue("13:30");
     expect(screen.getByLabelText("דרגה 4")).toBeChecked();
@@ -798,7 +853,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={onUpdateMeal} onDeleteMeal={vi.fn()}
-                       onCloseDay={vi.fn()} />);
+                       onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "12:00" } });
     fireEvent.click(screen.getByLabelText("ירקות"));
@@ -819,7 +874,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={onUpdateMeal} onDeleteMeal={vi.fn()}
-                       onCloseDay={vi.fn()} />);
+                       onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     expect(screen.getByRole("button", { name: "יציאה מעריכה" })).not.toHaveClass("destructive");
     fireEvent.click(screen.getByRole("button", { name: "יציאה מעריכה" }));
@@ -839,7 +894,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
-                       onCloseDay={vi.fn()} />);
+                       onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.click(screen.getByLabelText("ירקות"));
     expect(screen.getByRole("button", { name: "ביטול שינויים" })).toHaveClass("destructive");
@@ -856,7 +911,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
-                       onCloseDay={vi.fn()} />);
+                       onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "12:00" } });
     fireEvent.click(screen.getByRole("button", { name: "ביטול שינויים" }));
@@ -873,7 +928,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
-                       onCloseDay={vi.fn()} />);
+                       onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.click(screen.getByLabelText("מתוק"));
     fireEvent.click(screen.getByRole("button", { name: "ביטול שינויים" }));
@@ -886,7 +941,7 @@ describe("DayTracker", () => {
                   firstMealHour={NO_NUDGE_HOUR}
                   mealGapHours={NO_NUDGE_GAP_HOURS}
                   onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
-                  onCloseDay={vi.fn()} />);
+                  onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
 
     rerender(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire}
@@ -894,7 +949,7 @@ describe("DayTracker", () => {
                          mealGapHours={NO_NUDGE_GAP_HOURS}
                          day={{ ...trackedDay, meals: [trackedDay.meals[0]] }}
                          onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()}
-                         onCloseDay={vi.fn()} />);
+                         onCloseDay={vi.fn()} {...WATER_PROPS} />);
 
     expect(screen.queryByRole("button", { name: "עדכון ארוחה" })).toBeNull();
     expect(screen.getByRole("button", { name: "הוספת ארוחה" })).toBeInTheDocument();
@@ -905,7 +960,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const toggle = screen.getByRole("button", { name: "יומן היום" });
     expect(toggle).toHaveAttribute("aria-expanded", "true");
 
@@ -929,7 +984,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "הוספת ארוחה" }))
       .toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByLabelText("שעת הארוחה")).toBeNull();
@@ -945,7 +1000,7 @@ describe("DayTracker", () => {
                        mealGapHours={4}
                        day={dayWithMealHoursAgo(3)}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "הוספת ארוחה" }))
       .toHaveAttribute("aria-expanded", "false");
     expect(mealFormSection().className).not.toMatch(/nudge/);
@@ -957,7 +1012,7 @@ describe("DayTracker", () => {
                        mealGapHours={4}
                        day={dayWithMealHoursAgo(5)}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "הוספת ארוחה" }))
       .toHaveAttribute("aria-expanded", "false");
     expect(mealFormSection()).toHaveClass("nudge-0");
@@ -969,7 +1024,7 @@ describe("DayTracker", () => {
                        mealGapHours={4}
                        day={dayWithMealHoursAgo(3)}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(mealFormSection()).toHaveClass("meal-add-early");
   });
 
@@ -979,14 +1034,14 @@ describe("DayTracker", () => {
                        mealGapHours={4}
                        day={dayWithMealHoursAgo(3.5)}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(mealFormSection()).not.toHaveClass("meal-add-early");
   });
 
   it("stops the nudge once a fresh meal lands in the day's list", () => {
     const props = { questionnaire, firstMealHour: NO_NUDGE_HOUR, mealGapHours: 4,
                     onAddMeal: vi.fn(), onUpdateMeal: vi.fn(), onDeleteMeal: vi.fn(),
-                    onCloseDay: vi.fn() };
+                    onCloseDay: vi.fn(), ...WATER_PROPS };
     const { rerender } = render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} {...props} day={dayWithMealHoursAgo(5)} />);
     expect(mealFormSection()).toHaveClass("nudge-0");
 
@@ -1001,7 +1056,7 @@ describe("DayTracker", () => {
                        firstMealHour={11}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "הוספת ארוחה" }))
       .toHaveAttribute("aria-expanded", "false");
     expect(mealFormSection()).toHaveClass("nudge-0");
@@ -1013,7 +1068,7 @@ describe("DayTracker", () => {
                        firstMealHour={11}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(mealFormSection().className).not.toMatch(/nudge/);
   });
 
@@ -1023,7 +1078,7 @@ describe("DayTracker", () => {
                        firstMealHour={11}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(mealFormSection().className).not.toMatch(/nudge/);
   });
 
@@ -1033,7 +1088,7 @@ describe("DayTracker", () => {
                        firstMealHour={11}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     expect(mealFormSection()).toHaveClass("meal-form meal-form-open", { exact: true });
 
@@ -1049,7 +1104,7 @@ describe("DayTracker", () => {
                        firstMealHour={11}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(mealFormSection()).toHaveClass("nudge-0");
 
     act(() => vi.advanceTimersByTime(10_000));
@@ -1069,7 +1124,7 @@ describe("DayTracker", () => {
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        day={dayWithMealHoursAgo(1)}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "הוספת ארוחה" }))
       .toHaveAttribute("aria-expanded", "false");
 
@@ -1085,7 +1140,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.click(screen.getByRole("button", { name: "שמירת ארוחה" }));
@@ -1101,7 +1156,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.click(screen.getByLabelText("ירקות"));
     fireEvent.click(screen.getByRole("button", { name: "שמירת ארוחה" }));
@@ -1116,7 +1171,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     expect(screen.queryByRole("button", { name: "שמירת ארוחה" })).toBeNull();
     fireEvent.click(screen.getByLabelText("ירקות"));
@@ -1133,7 +1188,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     // The corner icon carries the same name, so the text button is told apart by its styling.
     const cancel = screen.getAllByRole("button", { name: "סגירת הטופס" })
@@ -1152,7 +1207,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     const cancel = screen.getByRole("button", { name: "ביטול שינויים" });
@@ -1170,7 +1225,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.click(screen.getByRole("button", { name: "יציאה מעריכה" }));
 
@@ -1186,7 +1241,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.click(screen.getByRole("button", { name: "עדכון ארוחה" }));
 
@@ -1206,7 +1261,7 @@ describe("DayTracker", () => {
                        firstMealHour={11}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByRole("button", { name: "הוספת ארוחה" }));
 
@@ -1222,7 +1277,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.click(screen.getByRole("button", { name: "הוספת ארוחה" }));
@@ -1241,7 +1296,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.click(screen.getByLabelText("ירקות"));
@@ -1264,7 +1319,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.click(screen.getByRole("button", { name: "סגירת הטופס" }));
@@ -1282,7 +1337,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "17:00" } });
     fireEvent.click(screen.getByRole("button", { name: "הוספת ארוחה" }));
@@ -1298,7 +1353,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByRole("button", { name: "הוספת ארוחה" }));
     // The default time the folded form was reset to is now half an hour stale; reopening the
@@ -1316,7 +1371,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     vi.setSystemTime(new Date(2026, 7, 20, 19, 47));
     openMealForm();
 
@@ -1330,7 +1385,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.click(screen.getByLabelText("ירקות"));
     fireEvent.click(screen.getByRole("button", { name: "עדכון ארוחה" }));
@@ -1348,7 +1403,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "12:00" } });
     fireEvent.click(screen.getByRole("button", { name: "עדכון ארוחה" }));
@@ -1365,7 +1420,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const score = dashboardFigure("ציון");
     expect(score.tagName).toBe("STRONG");
     expect(score.parentElement!.lastElementChild).toBe(score);
@@ -1376,7 +1431,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(dashboardFigure("ציון")).toHaveAttribute("title", "המטרה היא ציון נמוך");
   });
 
@@ -1387,7 +1442,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={onDeleteMeal} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={onDeleteMeal} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(dashboardFigure("ציון")).toHaveTextContent("ציון: 4");
     expect(dashboardFigure("חלון")).toHaveTextContent("חלון: 5 שעות");
     // The folded inputs leave the carbs picker unrendered, so the only grade text on screen is
@@ -1403,7 +1458,7 @@ describe("DayTracker", () => {
     const props = { maxMealsPerDay: NO_CAP_MEALS, closeMinWindowHours: 6, closeFrom: CLOSE_FROM, highlightCloseFrom: HIGHLIGHT_FROM, stretchesUntil: STRETCHES_UNTIL, questionnaire, day: trackedDay,
                     firstMealHour: NO_NUDGE_HOUR, mealGapHours: NO_NUDGE_GAP_HOURS,
                     onAddMeal: vi.fn(), onUpdateMeal: vi.fn(), onDeleteMeal: vi.fn(),
-                    onCloseDay: vi.fn() };
+                    onCloseDay: vi.fn(), ...WATER_PROPS };
     const { rerender } = render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} {...props} deletingMealId="b" />);
     expect(screen.getByRole("button", { name: "מחיקת ארוחה 13:30" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "מחיקת ארוחה 09:10" })).toBeEnabled();
@@ -1419,7 +1474,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const times = screen.getAllByText(/^\d{2}:\d{2}$/).map((el) => el.textContent);
     expect(times).toEqual(["09:10", "13:30"]);
   });
@@ -1429,7 +1484,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByText("09:10").closest("li")).toHaveTextContent("ללא פחמימות · 🥗 · 0");
     expect(screen.getByText("13:30").closest("li")).toHaveTextContent("דרגה 4 · 🍎 · 4");
   });
@@ -1439,7 +1494,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const time = screen.getByText("09:10");
     expect(time).toHaveClass("meal-at");
     // The description is a sibling of the time rather than its container, so the row lays the two
@@ -1452,7 +1507,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     for (const [time, score] of [["09:10", "0"], ["13:30", "4"]] as const) {
       const row = screen.getByText(time).closest("li")!;
       const cell = Array.from(row.children).find((el) => el.classList.contains("meal-points"));
@@ -1466,7 +1521,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const row = screen.getByText("13:30").closest("li")!;
     const cell = Array.from(row.children).find((el) => el.classList.contains("meal-points"));
     expect(cell).toHaveAttribute("title", "המטרה היא ציון נמוך");
@@ -1479,13 +1534,13 @@ describe("DayTracker", () => {
                 vegetables: false, fruit: false, fat_servings: 2,
                 additions: [{ id: "sweet", amount: "regular" }, { id: "alcohol", amount: "regular" }],
                 portion: null, second_source: null }],
-      derived: { carbs: 12, meals: 1, vegetables: 0, eating_window: 0, fat: 2 },
+      derived: { carbs: 12, meals: 1, vegetables: 0, eating_window: 0, fat: 2 }, water: noWater,
     };
     render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={additionsDay}
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByText("09:10").closest("li"))
       .toHaveTextContent("דרגה 4 · 🥑×2 · 🍪 · 🍸 · 12");
   });
@@ -1495,7 +1550,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     for (const button of screen.getAllByRole("button", { name: /מחיקת ארוחה|עריכת ארוחה/ })) {
       expect(button).toHaveClass("glyph");
     }
@@ -1507,7 +1562,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     fireEvent.click(screen.getByLabelText("3 ליטר"));
     fireEvent.click(screen.getByRole("button", { name: "אישור וסגירה" }));
@@ -1520,7 +1575,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     expect(screen.getByRole("button", { name: "אישור וסגירה" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "סגירת יום" })).toBeNull();
@@ -1535,7 +1590,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(scrollIntoView).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
@@ -1551,7 +1606,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     expect(scrollTo).not.toHaveBeenCalled();
@@ -1566,7 +1621,7 @@ describe("DayTracker", () => {
     const props = { maxMealsPerDay: NO_CAP_MEALS, closeMinWindowHours: 6, closeFrom: CLOSE_FROM, highlightCloseFrom: HIGHLIGHT_FROM, stretchesUntil: STRETCHES_UNTIL, questionnaire, day: wideWindowDay,
                     firstMealHour: NO_NUDGE_HOUR, mealGapHours: NO_NUDGE_GAP_HOURS,
                     onAddMeal: vi.fn(), onUpdateMeal: vi.fn(), onDeleteMeal: vi.fn(),
-                    onCloseDay: vi.fn(), onReopenDay: vi.fn() };
+                    onCloseDay: vi.fn(), onReopenDay: vi.fn(), ...WATER_PROPS };
     const { rerender } = render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     fireEvent.click(screen.getByLabelText("3 ליטר"));
@@ -1587,7 +1642,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "סגירת יום" })).toBeInTheDocument();
   });
 
@@ -1598,7 +1653,7 @@ describe("DayTracker", () => {
                   firstMealHour={NO_NUDGE_HOUR}
                   mealGapHours={NO_NUDGE_GAP_HOURS}
                   onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(dashboardFigure("חלון")).toHaveTextContent("חלון: 5 שעות");
     expect(screen.queryByRole("button", { name: "סגירת יום" })).toBeNull();
 
@@ -1606,7 +1661,7 @@ describe("DayTracker", () => {
                          firstMealHour={NO_NUDGE_HOUR}
                          mealGapHours={NO_NUDGE_GAP_HOURS}
                          onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(dashboardFigure("חלון")).toHaveTextContent("חלון: 7 שעות");
     expect(screen.getByRole("button", { name: "סגירת יום" })).toBeInTheDocument();
   });
@@ -1618,7 +1673,7 @@ describe("DayTracker", () => {
                   firstMealHour={NO_NUDGE_HOUR}
                   mealGapHours={NO_NUDGE_GAP_HOURS}
                   onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     expect(screen.getByRole("button", { name: "אישור וסגירה" })).toBeInTheDocument();
 
@@ -1626,7 +1681,7 @@ describe("DayTracker", () => {
                          firstMealHour={NO_NUDGE_HOUR}
                          mealGapHours={NO_NUDGE_GAP_HOURS}
                          onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.queryByRole("button", { name: "אישור וסגירה" })).toBeNull();
   });
 
@@ -1637,7 +1692,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("דרגה 4"));
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
@@ -1655,7 +1710,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.click(screen.getByLabelText("ירקות"));
     expect(screen.getByRole("button", { name: "סגירת יום" })).toBeDisabled();
@@ -1668,7 +1723,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS} savingMeal
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     fireEvent.click(screen.getByLabelText("3 ליטר"));
     expect(screen.getByRole("button", { name: "אישור וסגירה" })).toBeDisabled();
@@ -1680,7 +1735,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={onCloseDay} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "סגירת יום" }));
     fireEvent.click(screen.getByLabelText("3 ליטר"));
     openMealForm();
@@ -1695,28 +1750,28 @@ describe("DayTracker", () => {
     const singleMealDay: DayPayload = {
       date: "2026-08-20",
       meals: [trackedDay.meals[0]],
-      derived: { carbs: 0, meals: 1, vegetables: 1, eating_window: 0, fat: 0 },
+      derived: { carbs: 0, meals: 1, vegetables: 1, eating_window: 0, fat: 0 }, water: noWater,
     };
     const { rerender } = render(
       <DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={emptyDay}
                   firstMealHour={NO_NUDGE_HOUR}
                   mealGapHours={NO_NUDGE_GAP_HOURS}
                   onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                  onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.queryByRole("button", { name: "סגירת יום" })).toBeNull();
 
     rerender(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={singleMealDay}
                          firstMealHour={NO_NUDGE_HOUR}
                          mealGapHours={NO_NUDGE_GAP_HOURS}
                          onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.queryByRole("button", { name: "סגירת יום" })).toBeNull();
 
     rerender(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL} questionnaire={questionnaire} day={wideWindowDay}
                          firstMealHour={NO_NUDGE_HOUR}
                          mealGapHours={NO_NUDGE_GAP_HOURS}
                          onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                         onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     expect(screen.getByRole("button", { name: "סגירת יום" })).toBeInTheDocument();
   });
 
@@ -1727,7 +1782,7 @@ describe("DayTracker", () => {
                        firstMealHour={NO_NUDGE_HOUR}
                        mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
 
   it("offers the add-meal toggle while the day is under the cap", () => {
     renderWithCap(3);
@@ -1757,7 +1812,7 @@ describe("DayTracker", () => {
                        isToday={false}
                        firstMealHour={0} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
   };
 
   it("titles itself for yesterday when targeting the previous day", () => {
@@ -1808,7 +1863,7 @@ describe("DayTracker", () => {
                        day={trackedDay} closed onReopenDay={onReopenDay}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     return onReopenDay;
   };
 
@@ -1835,7 +1890,7 @@ describe("DayTracker", () => {
     const props = { maxMealsPerDay: NO_CAP_MEALS, closeMinWindowHours: 6, closeFrom: CLOSE_FROM, highlightCloseFrom: HIGHLIGHT_FROM, stretchesUntil: STRETCHES_UNTIL, questionnaire, day: trackedDay, onReopenDay,
                     firstMealHour: NO_NUDGE_HOUR, mealGapHours: NO_NUDGE_GAP_HOURS,
                     onAddMeal: vi.fn(), onUpdateMeal: vi.fn(), onDeleteMeal: vi.fn(),
-                    onCloseDay: vi.fn() };
+                    onCloseDay: vi.fn(), ...WATER_PROPS };
     const { rerender } = render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} {...props} closed />);
     fireEvent.click(screen.getByRole("button", { name: REOPEN_BUTTON }));
     expect(window.confirm).toHaveBeenCalledWith("האם לפתוח את חלון האכילה מחדש?");
@@ -1860,7 +1915,7 @@ describe("DayTracker", () => {
     const props = { maxMealsPerDay: NO_CAP_MEALS, closeMinWindowHours: 6, closeFrom: CLOSE_FROM, highlightCloseFrom: HIGHLIGHT_FROM, stretchesUntil: STRETCHES_UNTIL, questionnaire, day: trackedDay, onReopenDay,
                     firstMealHour: NO_NUDGE_HOUR, mealGapHours: NO_NUDGE_GAP_HOURS,
                     onAddMeal: vi.fn(), onUpdateMeal: vi.fn(), onDeleteMeal: vi.fn(),
-                    onCloseDay: vi.fn() };
+                    onCloseDay: vi.fn(), ...WATER_PROPS };
     const { rerender } = render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} {...props} closed />);
     fireEvent.click(screen.getByRole("button", { name: "עריכת ארוחה 13:30" }));
     expect(window.confirm).toHaveBeenCalledWith("האם לפתוח את חלון האכילה מחדש?");
@@ -1889,7 +1944,7 @@ describe("DayTracker", () => {
                        day={day} closed={closed} onReopenDay={vi.fn()}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
 
   it("warns on the add-meal toggle once another meal would cross the meals bound", () => {
     renderWithMeals(threeMealDay);
@@ -1918,7 +1973,7 @@ describe("DayTracker", () => {
                        questionnaire={questionnaire} day={threeMealDay} onReopenDay={vi.fn()}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     const toggle = screen.getByRole("button", { name: "הוספת ארוחה" });
     expect(within(toggle).getByText("הוספת ארוחה")).toHaveClass("meal-add-warn");
   });
@@ -1969,7 +2024,7 @@ describe("DayTracker score breakdown", () => {
     render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL}
                        questionnaire={questionnaire} day={heavyDay}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
-                       onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
 
   it("swaps the meal list and form for the score's breakdown from the heavy score, and back from it", () => {
     renderHeavy();
@@ -1997,7 +2052,7 @@ describe("DayTracker score breakdown", () => {
     render(<DayTracker expandLabels={false} suggestBeforeHours={1} treatDay={TREAT_DAY} maxMealsPerDay={NO_CAP_MEALS} closeMinWindowHours={6} closeFrom={CLOSE_FROM} highlightCloseFrom={HIGHLIGHT_FROM} stretchesUntil={STRETCHES_UNTIL}
                        questionnaire={questionnaire} day={trackedDay}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
-                       onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onAddMeal={vi.fn()} onUpdateMeal={vi.fn()} onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     fireEvent.click(screen.getByRole("button", { name: "פירוט הציון" }));
     expect(screen.getByRole("heading", { name: "פירוט הציון" })).toBeInTheDocument();
   });
@@ -2014,7 +2069,7 @@ describe("a day's log stretching past midnight", () => {
                        questionnaire={questionnaire} day={trackedDay} isToday={false}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={onAddMeal} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     return onAddMeal;
   };
@@ -2049,7 +2104,7 @@ describe("a day's log stretching past midnight", () => {
                        questionnaire={questionnaire} day={trackedDay}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} />);
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS} />);
     openMealForm();
     fireEvent.change(screen.getByLabelText("שעת הארוחה"), { target: { value: "00:30" } });
     fireEvent.click(screen.getByLabelText("דרגה 4"));
@@ -2071,7 +2126,7 @@ describe("next-meal recommendation", () => {
                        questionnaire={questionnaire} day={day} onReopenDay={vi.fn()}
                        firstMealHour={NO_NUDGE_HOUR} mealGapHours={NO_NUDGE_GAP_HOURS}
                        onAddMeal={vi.fn()} onUpdateMeal={vi.fn()}
-                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()}
+                       onDeleteMeal={vi.fn()} onCloseDay={vi.fn()} {...WATER_PROPS}
                        {...handlers} {...props} />);
 
   it("offers it beside the add-meal heading on an open day under the cap and hands the press to the app", () => {

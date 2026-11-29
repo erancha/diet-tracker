@@ -212,6 +212,12 @@ def test_day_close_bounds():
     assert f"מהשעה {day_close['close_from']}" in _doc_line("משתרעות על")
 
 
+def test_water_recording_amounts_and_the_automatic_close():
+    amounts = CONFIG["water"]["amounts_cc"]
+    assert f"{', '.join(str(cc) for cc in amounts[:-1])} או {amounts[-1]} סמ״ק" in DOC
+    assert f"ב־{CONFIG['day_close']['close_until']} בלילה הוא נסגר מעצמו" in DOC
+
+
 def test_mail_confirmation_section_names_the_senders_a_user_must_look_for():
     # The confirmation request comes from Amazon's own sender, and the reminders from the deployed
     # SesSender, so the guide's spam-filter steps have to name both. The deployed sender is a

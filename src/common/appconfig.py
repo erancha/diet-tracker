@@ -1,5 +1,5 @@
 """Loads config/app.json — the app's single versioned config, holding the questionnaire beside
-the weight, meals, day-close, treat-day and morning-notification settings, and shared by the
+the weight, meals, water, day-close, treat-day and morning-notification settings, and shared by the
 Lambdas and the frontend.
 
 Every value the file declares is required. A malformed config is a deployment fault that must
@@ -70,6 +70,14 @@ class MealsConfig:
 
 
 @dataclass(frozen=True)
+class WaterConfig:
+    """The amounts, in cc, one tap of the tracker's water control records, in the order the
+    control offers them. Declared in the config so the API accepts exactly what the frontend
+    offers."""
+    amounts_cc: tuple
+
+
+@dataclass(frozen=True)
 class DayCloseConfig:
     """Small-hours grace bounds for the previous day, as zero-padded "HH:MM" wall-clock times
     compared as strings against the Asia/Jerusalem clock. Until close_until, yesterday may still
@@ -104,6 +112,7 @@ class AppConfig:
     questionnaire: Questionnaire
     weight: WeightConfig
     meals: MealsConfig
+    water: WaterConfig
     day_close: DayCloseConfig
     treat_day: TreatDayConfig
     morning_notifications: MorningConfig
@@ -144,6 +153,14 @@ def _parse_meals(raw: dict) -> MealsConfig:
     if isinstance(cap, bool) or not isinstance(cap, int) or cap < 1:
         raise ValueError(f"max_per_day {cap!r} must be a positive integer")
     return MealsConfig(max_per_day=cap)
+
+
+def _parse_water(raw: dict) -> WaterConfig:
+    amounts = raw["amounts_cc"]
+    if (not amounts or len(set(amounts)) != len(amounts)
+            or any(isinstance(cc, bool) or not isinstance(cc, int) or cc < 1 for cc in amounts)):
+        raise ValueError(f"amounts_cc {amounts!r} must be distinct positive integers")
+    return WaterConfig(amounts_cc=tuple(amounts))
 
 
 def _wall_clock(raw, key) -> str:
@@ -188,6 +205,7 @@ def load(path) -> AppConfig:
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     return AppConfig(questionnaire=parse(raw["questionnaire"]),
                      weight=_parse_weight(raw["weight"]),
-                     meals=_parse_meals(raw["meals"]), day_close=_parse_day_close(raw["day_close"]),
+                     meals=_parse_meals(raw["meals"]), water=_parse_water(raw["water"]),
+                     day_close=_parse_day_close(raw["day_close"]),
                      treat_day=_parse_treat_day(raw["treat_day"]),
                      morning_notifications=_parse_morning(raw["morning_notifications"]))
