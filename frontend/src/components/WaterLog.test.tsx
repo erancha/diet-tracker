@@ -19,11 +19,8 @@ function renderLog(overrides: Partial<Parameters<typeof WaterLog>[0]> = {}) {
 }
 
 const toggle = () => screen.getByRole("button", { name: /רישום שתיה/ });
-const openBar = () => fireEvent.click(toggle());
-const openList = () => {
-  openBar();
-  fireEvent.click(screen.getByRole("button", { name: "רשימת השתיה" }));
-};
+const openPanel = () => fireEvent.click(toggle());
+const listControl = () => screen.getByRole("button", { name: "רשימת השתיה" });
 
 describe("WaterLog", () => {
   it("shows the total in litres to one decimal beside the icon", () => {
@@ -36,33 +33,45 @@ describe("WaterLog", () => {
     expect(toggle()).toHaveTextContent("");
   });
 
-  it("opens a bar of the configured amounts and a list control", () => {
+  it("opens a bar of the configured amounts with the day's list under it", () => {
     renderLog();
     expect(screen.queryByRole("button", { name: "500" })).toBeNull();
-    openBar();
+    openPanel();
     expect(toggle()).toHaveAttribute("aria-expanded", "true");
     for (const cc of AMOUNTS) expect(screen.getByRole("button", { name: String(cc) })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "רשימת השתיה" })).toBeInTheDocument();
+    expect(listControl()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("records the tapped amount and folds the bar", () => {
+  it("records the tapped amount and keeps the bar and the list open", () => {
     const { onAdd } = renderLog();
-    openBar();
+    openPanel();
     fireEvent.click(screen.getByRole("button", { name: "300" }));
     expect(onAdd).toHaveBeenCalledExactlyOnceWith(300);
-    expect(screen.queryByRole("button", { name: "300" })).toBeNull();
-    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+    expect(toggle()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "300" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("folds the list alone from the list control, and keeps it folded through a recording", () => {
+    renderLog();
+    openPanel();
+    fireEvent.click(listControl());
+    expect(screen.queryByRole("list")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "300" }));
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.getByRole("button", { name: "300" })).toBeInTheDocument();
   });
 
   it("holds the amounts while a recording is on its way", () => {
     renderLog({ pending: true });
-    openBar();
+    openPanel();
     expect(screen.getByRole("button", { name: "500" })).toBeDisabled();
   });
 
   it("lists the entries with time and amount, each with a delete", () => {
     renderLog();
-    openList();
+    openPanel();
     const rows = screen.getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("09:40");
@@ -73,7 +82,7 @@ describe("WaterLog", () => {
 
   it("deletes the entry whose delete control is tapped and keeps the list open", () => {
     const { onDelete } = renderLog();
-    openList();
+    openPanel();
     fireEvent.click(within(screen.getAllByRole("listitem")[1]).getByRole("button", { name: "מחיקה" }));
     expect(onDelete).toHaveBeenCalledExactlyOnceWith("b");
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
@@ -81,18 +90,19 @@ describe("WaterLog", () => {
 
   it("says so when the list has nothing to show", () => {
     renderLog({ entries: [], totalCc: 0 });
-    openList();
+    openPanel();
     expect(screen.getByText("לא נרשמה שתיה")).toBeInTheDocument();
   });
 
   it("folds the bar and the list on Escape and on a press outside", () => {
     renderLog();
-    openList();
+    openPanel();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("button", { name: "500" })).toBeNull();
-    openBar();
+    openPanel();
     fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("list")).toBeNull();
     expect(screen.queryByRole("button", { name: "500" })).toBeNull();
   });
 });
@@ -126,7 +136,7 @@ describe("WaterLog against the target", () => {
   it("paints the toggle and the bar's gap red while behind", () => {
     renderLog({ isToday: false, totalCc: 2650 });
     expect(toggle()).toHaveClass("behind");
-    openBar();
+    openPanel();
     const gap = screen.getByLabelText("הפרש מהיעד");
     expect(gap).toHaveTextContent("−350 סמ״ק");
     expect(gap).toHaveClass("behind");
@@ -135,7 +145,7 @@ describe("WaterLog against the target", () => {
   it("paints the bar's gap green with a plus sign once the target is met", () => {
     renderLog({ isToday: false, totalCc: 3200 });
     expect(toggle()).not.toHaveClass("behind");
-    openBar();
+    openPanel();
     const gap = screen.getByLabelText("הפרש מהיעד");
     expect(gap).toHaveTextContent("+200 סמ״ק");
     expect(gap).toHaveClass("ahead");
@@ -149,7 +159,7 @@ describe("WaterLog over time", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.setSystemTime(new Date("2026-08-20T12:00:00"));
     renderLog({ totalCc: 750 });
-    openBar();
+    openPanel();
     const gap = () => screen.getByLabelText("הפרש מהיעד");
     expect(gap()).toHaveTextContent("+0 סמ״ק");
     act(() => { vi.advanceTimersByTime(60_000); });

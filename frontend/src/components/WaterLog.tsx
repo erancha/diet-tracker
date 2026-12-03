@@ -4,7 +4,9 @@ import type { WaterEntry, WaterTarget } from "../types";
 import { Icon } from "./Icon";
 
 // The tracker's water control: a toggle showing the day's recorded total, a bar of the amounts
-// one tap records, and the day's entries behind the bar's list control, each deletable.
+// one tap records, and under the bar the day's entries, each deletable, which the bar's list
+// control folds. Recording an amount leaves the bar and the list as they are, so several glasses
+// are recorded in a row and each shows up in the list.
 // Recording is optional; the total it builds is what the close's water answer may not go below.
 // The total is measured against the day's target: the toggle turns red while it trails the amount
 // expected by the current minute, and the bar opens with the gap in cc.
@@ -54,7 +56,7 @@ export function WaterLog({ amountsCc, target, isToday, entries, totalCc, onAdd, 
       <button type="button" className={`glyph water-toggle${behind ? " behind" : ""}`}
               aria-label={behind ? "רישום שתיה, מתחת ליעד" : "רישום שתיה"}
               aria-expanded={open !== "closed"}
-              onClick={() => setOpen(open === "closed" ? "bar" : "closed")}>
+              onClick={() => setOpen(open === "closed" ? "list" : "closed")}>
         <Icon name="water" />
         {totalCc > 0 && <span className="water-total">{(totalCc / 1000).toFixed(1)} ל׳</span>}
       </button>
@@ -67,7 +69,7 @@ export function WaterLog({ amountsCc, target, isToday, entries, totalCc, onAdd, 
             </span>
             {amountsCc.map((cc) => (
               <button key={cc} type="button" className="secondary compact" disabled={pending}
-                      onClick={() => { onAdd(cc); setOpen("closed"); }}>
+                      onClick={() => onAdd(cc)}>
                 {cc}
               </button>
             ))}

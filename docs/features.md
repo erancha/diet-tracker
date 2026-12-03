@@ -22,12 +22,13 @@ their daily targets.
 Three of the four are answered by the meal log itself — vegetable meals, eating window and meal
 count are read off the recorded meals rather than asked. Water is the one meals cannot answer, so
 it is the one thing closing a day asks for. Water can also be noted as it is drunk: a drop icon
-on the tracker's title row opens a row of amounts, one tap records one, and the icon shows the
+on the tracker's title row opens a row of amounts with the day's entries listed under it. One
+tap records an amount and leaves the row and the list open for the next; the icon shows the
 day's total in litres. A daily water target is spread evenly from a morning hour to an evening
 one, and the icon turns red while the total trails the amount that spread expects by the current
 minute; an earlier day still open is held to the whole target. The row of amounts opens with the
-gap to the expected amount in cc, red below it and green at or above it. A list behind the same
-icon shows the day's entries and deletes one.
+gap to the expected amount in cc, red below it and green at or above it. Each entry in the list
+can be deleted, and a list icon in the row folds the list.
 Recording is optional; what it adds up to is the least the close's water answer can say.
 
 A fifth figure rides beside the four: the day's concentrated-fat servings, summed from what each
