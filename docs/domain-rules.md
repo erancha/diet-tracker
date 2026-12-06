@@ -285,14 +285,12 @@ Scheduled jobs, in Asia/Jerusalem time, run alongside the tracker. This section 
 is due and what it decides and says; [Workers' responsibilities and flows](workers.md) details
 how they run: the schedules behind these times, the queue, the retries, delivery and failures.
 
-- **Last call** — the day's tracking reminder, fired three times a night: at 22:30 and at 23:30,
-  late enough that the day is over in practice and still inside it, so what it asks about is the
-  day the user is living, and at 00:30, when it still asks about the day that ended for as long
-  as the close bound (`day_close.close_until`, 02:00) keeps that day open. It reaches every user
-  whose day remains open, so a day closed between two calls is not nudged again, and tells one
-  whose meals are already logged that the day awaits its closing rather than its meals:
-  everything but the water is recorded, and the tracker's close button is what seals it. A day
-  carrying no meals gets the plain record-your-meals reminder.
+- **Last call** — the day's tracking reminder, fired once a night, at 21:30: the evening is
+  still ahead for recording what is missing and closing the day, which stays open until the
+  close bound (`day_close.close_until`, 02:00). It reaches every user whose day is open at that
+  hour, and tells one whose meals are already logged that the day awaits its closing rather
+  than its meals: everything but the water is recorded, and the tracker's close button is what
+  seals it. A day carrying no meals gets the plain record-your-meals reminder.
 - **Weekly recap** — reports seven days ending on the user's last closed day of today and
   yesterday. It fires at 12:00 on the weigh-in day, while that day is normally still open in the
   tracker, so the week reported ends the day before it — that day had its final chance to be closed

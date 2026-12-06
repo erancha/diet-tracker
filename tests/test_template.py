@@ -170,6 +170,18 @@ def test_the_morning_notifications_fire_daily_at_the_configured_hour():
     assert schedule["ScheduleExpressionTimezone"] == "Asia/Jerusalem"
 
 
+def test_the_last_call_fires_once_a_night_at_half_past_nine():
+    # One reminder a night: a second schedule naming the job would nudge an open day again.
+    import json
+
+    last_calls = [resource["Properties"]
+                  for resource in _load_template()["Resources"].values()
+                  if resource["Type"] == "AWS::Scheduler::Schedule"
+                  and json.loads(resource["Properties"]["Target"]["Input"])["job"] == "last_call"]
+    assert [(schedule["ScheduleExpression"], schedule["ScheduleExpressionTimezone"])
+            for schedule in last_calls] == [("cron(30 21 * * ? *)", "Asia/Jerusalem")]
+
+
 def test_every_scheduled_job_name_is_one_the_nudge_handler_dispatches():
     # A schedule invoking a job the handler has no entry for fails only when it fires, hours or
     # days after the deploy that introduced it.

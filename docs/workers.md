@@ -10,12 +10,11 @@ in [Nudges](domain-rules.md#nudges). The routes a request does wait on are in
 
 ## The nudge function
 
-`NudgeFunction` (`handlers/nudge.handler` in `src/handlers/nudge.py`) is invoked by six
+`NudgeFunction` (`handlers/nudge.handler` in `src/handlers/nudge.py`) is invoked by four
 EventBridge Scheduler schedules, each with no flexible window and each naming its job as
 `{"job": ...}`. [Nudges](domain-rules.md#nudges) gives the time each job is due at:
 
-- `EarlyCallSchedule`, `LastCallSchedule` and `AfterMidnightCallSchedule` each name `last_call`,
-  one schedule per call of the night.
+- `LastCallSchedule` names `last_call`, once a night.
 - `AutoCloseSchedule` names `auto_close`, daily at the minute and hour the stack's
   `CloseUntilCron` parameter holds (`0 2` by default, which is 02:00).
 - `WeeklySchedule` names `weekly`, on the weekday the stack's `TreatDayWeekday` parameter holds

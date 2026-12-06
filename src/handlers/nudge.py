@@ -178,9 +178,9 @@ def _unsubmitted(env, day) -> list:
 
 
 def _last_call(env):
-    """The tracking reminder, fired by each of the night's schedules. The evening firings ask
-    about the running day; the one past midnight still asks about the day just ended, which
-    stays open to closing until the configured small-hours bound.
+    """The tracking reminder, fired once a night. It asks about the day still open to closing:
+    the running day in the evening, and the day just ended when the job is run past midnight,
+    until the configured small-hours bound.
 
     It nudges every user whose day remains open, and tells one whose meals are already logged
     that the day awaits its closing rather than its meals: everything but the water is recorded,

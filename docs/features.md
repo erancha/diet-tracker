@@ -109,9 +109,8 @@ and the framed weekday are derived.
 
 Messages reach you by email, and by Telegram where a bot token is configured:
 
-- **A last call** for a day still unclosed: twice in the evening, late enough that the day is over
-  in practice and still inside it, and once more just after midnight, while the day that ended can
-  still be closed.
+- **A last call** for a day still unclosed: once, at 21:30, with the evening still ahead to
+  record what is missing and close the day.
 - **A weekly weigh-in reminder**, on the treat-day morning, which skips anyone who already
   weighed in that day.
 - **A debrief of a heavy day**, the morning after a day closed far over the heavy-day bound — at

@@ -46,9 +46,9 @@ def env(monkeypatch, ddb, answering):
     monkeypatch.setenv("MEALS_TABLE", "meals")
     monkeypatch.setenv("STATE_TABLE", "state")
     monkeypatch.setenv("WEIGHTS_TABLE", "weights")
-    # The night's evening firing: the last call asks about the running day unless a test moves
+    # The hour the last call is scheduled at: it asks about the running day unless a test moves
     # the clock past midnight.
-    monkeypatch.setattr("common.dates.clock_time", lambda: "23:30")
+    monkeypatch.setattr("common.dates.clock_time", lambda: "21:30")
     e = nudge.NudgeEnv(
         store=Store("days", "meals", "state", "weights"),
         questionnaire=appconfig.load(APP_CONFIG).questionnaire,
