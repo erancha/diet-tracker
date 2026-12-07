@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthError, ensureSignedIn, logoutUrl, redirectToLogin, signOut, watchSession } from "./auth";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AuthError, ensureSignedIn, logoutUrl, redirectToLogin, requestToken, signOut } from "./auth";
 import type { AppConfig } from "./config";
 
 const cfg: AppConfig = {
@@ -14,7 +14,18 @@ const cfg: AppConfig = {
   mealGapHours: 4,
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+});
+
+const HOUR = 3_600_000;
+const live = { id_token: "live-id", refresh_token: "refresh", expires_at: Date.now() + HOUR };
+const expired = { id_token: "old-id", refresh_token: "refresh", expires_at: Date.now() - 1_000 };
+const store = (tokens: object) => localStorage.setItem("tokens", JSON.stringify(tokens));
+const stored = () => JSON.parse(localStorage.getItem("tokens") ?? "null");
+const renewed = () => new Response(JSON.stringify({ id_token: "new-id", expires_in: 3600 }));
 
 describe("logoutUrl", () => {
   it("points at the Cognito logout endpoint with the client id and encoded return address", () => {
@@ -26,7 +37,6 @@ describe("logoutUrl", () => {
 
 describe("ensureSignedIn", () => {
   async function rejectionFor(search: string): Promise<AuthError> {
-    sessionStorage.removeItem("tokens");
     history.replaceState(null, "", search);
 
     const err = await ensureSignedIn(cfg).then(
@@ -54,14 +64,48 @@ describe("ensureSignedIn", () => {
   });
 
   it("resolves to null when there is no session, no auth code, and no error redirect", async () => {
-    sessionStorage.removeItem("tokens");
-    history.replaceState(null, "", "/");
-
     await expect(ensureSignedIn(cfg)).resolves.toBeNull();
   });
 
+  it("stores the refresh token the code exchange returns", async () => {
+    sessionStorage.setItem("pkce_verifier", "verifier");
+    history.replaceState(null, "", "/?code=abc123");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id_token: "id", refresh_token: "refresh", expires_in: 3600 })),
+    ));
+
+    const tokens = await ensureSignedIn({ ...cfg, redirectUri: `${location.origin}/` });
+
+    expect(tokens).toEqual(stored());
+    expect(stored()).toMatchObject({ id_token: "id", refresh_token: "refresh" });
+  });
+
+  it("renews an expired ID token through the refresh token, keeping the refresh token", async () => {
+    store(expired);
+    const fetchMock = vi.fn().mockResolvedValue(renewed());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const tokens = await ensureSignedIn(cfg);
+
+    const body = new URLSearchParams(fetchMock.mock.calls[0][1].body);
+    expect(body.get("grant_type")).toBe("refresh_token");
+    expect(body.get("refresh_token")).toBe("refresh");
+    expect(tokens).toMatchObject({ id_token: "new-id", refresh_token: "refresh" });
+    expect(tokens!.expires_at).toBeGreaterThan(Date.now());
+    expect(stored()).toEqual(tokens);
+  });
+
+  it("resolves to null and drops the session when Cognito refuses the refresh token", async () => {
+    store(expired);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response('{"error":"invalid_grant"}', { status: 400 }),
+    ));
+
+    await expect(ensureSignedIn(cfg)).resolves.toBeNull();
+    expect(stored()).toBeNull();
+  });
+
   it("raises AuthError and drops the spent code from the address bar when the exchange fails", async () => {
-    sessionStorage.removeItem("tokens");
     sessionStorage.setItem("pkce_verifier", "verifier");
     history.replaceState(null, "", "/?code=abc123");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 400 })));
@@ -95,54 +139,75 @@ describe("redirectToLogin", () => {
   });
 });
 
+describe("requestToken", () => {
+  it("returns a stored token within its lifetime without calling Cognito", async () => {
+    store(live);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(requestToken(cfg)).resolves.toBe("live-id");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("renews once for requests that find the token expired together", async () => {
+    store(expired);
+    const fetchMock = vi.fn().mockImplementation(async () => renewed());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ids = await Promise.all([requestToken(cfg), requestToken(cfg)]);
+
+    expect(ids).toEqual(["new-id", "new-id"]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("sends the page to the landing page and never settles when the session cannot be renewed", async () => {
+    store(expired);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 400 })));
+    const navigate = vi.fn();
+
+    const outcome = await Promise.race([
+      requestToken(cfg, navigate).then(() => "settled", () => "settled"),
+      new Promise((resolve) => setTimeout(() => resolve("pending"), 10)),
+    ]);
+
+    expect(outcome).toBe("pending");
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(cfg.redirectUri);
+  });
+
+  it("ends the session when another tab signed out", async () => {
+    const navigate = vi.fn();
+
+    void requestToken(cfg, navigate);
+    await Promise.resolve();
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(cfg.redirectUri);
+  });
+});
+
 describe("signOut", () => {
-  it("drops the stored tokens and navigates to the Cognito logout endpoint", () => {
-    sessionStorage.setItem("tokens", JSON.stringify({ id_token: "t", expires_at: 1 }));
+  it("drops the tokens, revokes the refresh token and navigates to the Cognito logout endpoint", () => {
+    store(live);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(""));
+    vi.stubGlobal("fetch", fetchMock);
     const navigate = vi.fn();
 
     signOut(cfg, navigate);
 
-    expect(sessionStorage.getItem("tokens")).toBeNull();
+    expect(stored()).toBeNull();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://auth.example.com/oauth2/revoke");
+    expect(new URLSearchParams(init.body).get("token")).toBe("refresh");
     expect(navigate).toHaveBeenCalledWith(logoutUrl(cfg));
   });
-});
 
-describe("watchSession", () => {
-  const expired = { id_token: "t", expires_at: Date.now() - 1_000 };
-  const live = { id_token: "t", expires_at: Date.now() + 3_600_000 };
-
-  beforeEach(() => sessionStorage.setItem("tokens", JSON.stringify(live)));
-  afterEach(() => { delete (document as { visibilityState?: unknown }).visibilityState; });
-
-  const hide = () =>
-    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-
-  it("returns a tab that comes back to the foreground holding an expired token to the landing page", () => {
+  it("only navigates when another tab already signed out", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
     const navigate = vi.fn();
-    watchSession(cfg, expired, navigate);
 
-    document.dispatchEvent(new Event("visibilitychange"));
+    signOut(cfg, navigate);
 
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(cfg.redirectUri);
-    expect(sessionStorage.getItem("tokens")).toBeNull();
-  });
-
-  it("leaves a token still within its lifetime alone", () => {
-    const navigate = vi.fn();
-    watchSession(cfg, live, navigate);
-
-    document.dispatchEvent(new Event("visibilitychange"));
-
-    expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it("ignores the transition that hides the tab", () => {
-    const navigate = vi.fn();
-    watchSession(cfg, expired, navigate);
-    hide();
-
-    document.dispatchEvent(new Event("visibilitychange"));
-
-    expect(navigate).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(logoutUrl(cfg));
   });
 });

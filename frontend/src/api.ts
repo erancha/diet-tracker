@@ -1,7 +1,6 @@
-// Typed client for the authenticated backend API, bound to the signed-in user's tokens, plus the
+// Typed client for the authenticated backend API, bound to the signed-in user's session, plus the
 // Hebrew alert text the UI shows when a request fails.
 
-import { endSession, isUnexpired, type Tokens } from "./auth";
 import type { AppConfig } from "./config";
 import type { AdminActivity, AnswerValue, ChatAnswer, ChatCount, ChatTranscript, ChatTurn,
   ChatVisibility, DayPayload, ExistingChat, HistoryResponse, LoadedHistory, NewMeal,
@@ -80,32 +79,23 @@ export interface Api {
   sourceUrl(fileName: string): Promise<{ url: string }>;
 }
 
-export function createApi(
-  cfg: AppConfig,
-  tokens: Tokens,
-  onExpired: () => void = () => endSession(cfg),
-): Api {
+/**
+ * Binds the API to a session. idToken is awaited on every request, so a session renewed in the
+ * background, by this tab or another, is picked up without rebuilding the client. A 401 reaches
+ * the caller as an ApiError: the token was within its lifetime when sent, so the API rejecting it
+ * is a fault that a new sign-in would only repeat, as when the stack is redeployed under a new
+ * user pool while an older config.js is still cached.
+ */
+export function createApi(cfg: AppConfig, idToken: () => Promise<string>): Api {
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const response = await fetch(cfg.apiUrl + path, {
       method,
       headers: {
-        Authorization: `Bearer ${tokens.id_token}`,
+        Authorization: `Bearer ${await idToken()}`,
         ...(body !== undefined && { "Content-Type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    // The captured token has outlived its validity (the tab stayed open past expiry), so the
-    // session ends and the landing page offers a fresh sign-in. The promise never settles: the
-    // page is navigating away, and rejecting would flash an error alert during the redirect.
-    //
-    // A 401 on a token still inside its lifetime is a different fault: the API rejects a token this
-    // client considers good, as when the stack is redeployed under a new user pool while an older
-    // config.js is still cached. Signing in again would only produce another rejected token, so
-    // that case falls through to the error below instead of cycling through the Hosted UI forever.
-    if (response.status === 401 && !isUnexpired(tokens)) {
-      onExpired();
-      return new Promise<T>(() => {});
-    }
     if (!response.ok) {
       const body = await response.text();
       throw new ApiError(response.status, `${method} ${path} → ${response.status}: ${body}`, serverError(body));

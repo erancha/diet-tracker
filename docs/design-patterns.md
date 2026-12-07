@@ -88,9 +88,10 @@ of its own, the weeks behind it, in place of the asker's recent days.
 
 ## The frontend is handed what it uses
 
-`createApi(cfg, tokens, onExpired)` returns the `Api` interface bound to one signed-in user's
-tokens, and components receive it as a prop. Nothing below the entry point reaches for a global,
-which is what lets the component tests run against a fake client.
+`createApi(cfg, idToken)` returns the `Api` interface bound to one signed-in user's session:
+`idToken` is a function the client calls for a current token on every request. Components receive
+the client as a prop. Nothing below the entry point reaches for a global, which is what lets the
+component tests run against a fake client.
 
 `main.tsx` is the single place that wires the app: it resolves the session, builds the API client,
 and injects config, identity and callbacks into the tree, under an error boundary and the query

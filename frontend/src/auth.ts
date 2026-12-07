@@ -1,13 +1,20 @@
 // Google sign-in and sign-out through the Cognito Hosted UI using the authorization-code + PKCE
 // flow. No client secret exists in the browser; the verifier lives in sessionStorage only for the
-// duration of the redirect round-trip.
+// duration of the redirect round-trip. The tokens live in localStorage, shared by every tab, and
+// the refresh token renews the hour-long ID token until the refresh token itself expires.
 
 import type { AppConfig } from "./config";
 
 export interface Tokens {
   id_token: string;
+  refresh_token: string;
   expires_at: number;
 }
+
+const TOKENS_KEY = "tokens";
+
+const storedTokens = (): Tokens | null => JSON.parse(localStorage.getItem(TOKENS_KEY) ?? "null");
+const storeTokens = (tokens: Tokens) => localStorage.setItem(TOKENS_KEY, JSON.stringify(tokens));
 
 /** Sign-in did not complete — rejected by the Hosted UI, or a failed code exchange. User-facing. */
 export class AuthError extends Error {}
@@ -26,7 +33,62 @@ const dropAuthCode = (cfg: AppConfig) => history.replaceState(null, "", cfg.redi
  * Whether a token is worth sending. The minute of margin absorbs clock skew against Cognito, so a
  * token the API is about to reject counts as expired here rather than being sent and bounced.
  */
-export const isUnexpired = (tokens: Tokens): boolean => tokens.expires_at > Date.now() + 60_000;
+const isUnexpired = (tokens: Tokens): boolean => tokens.expires_at > Date.now() + 60_000;
+
+const tokenEndpoint = (cfg: AppConfig) => `${cfg.cognitoDomain}/oauth2/token`;
+
+// The renewal this tab has in flight, if any, so requests that find the token expired together
+// share one call to Cognito.
+let refreshing: Promise<Tokens | null> | null = null;
+
+/**
+ * The stored tokens with an ID token still within its lifetime, renewed through the refresh token
+ * when it is not; null when no session is stored or Cognito refuses the refresh token (expired,
+ * or revoked by a sign-out), in which case the stored tokens are dropped.
+ */
+async function currentTokens(cfg: AppConfig): Promise<Tokens | null> {
+  const stored = storedTokens();
+  if (stored === null || isUnexpired(stored)) return stored;
+  return (refreshing ??= refresh(cfg, stored).finally(() => { refreshing = null; }));
+}
+
+async function refresh(cfg: AppConfig, tokens: Tokens): Promise<Tokens | null> {
+  const response = await fetch(tokenEndpoint(cfg), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: cfg.clientId,
+      refresh_token: tokens.refresh_token,
+    }),
+  });
+  // Cognito answers a refresh token it no longer honours with 400 invalid_grant.
+  if (response.status === 400) {
+    localStorage.removeItem(TOKENS_KEY);
+    return null;
+  }
+  if (!response.ok) throw new Error(`token refresh failed: ${response.status}`);
+  const data = await response.json();
+  // Cognito's answer carries only an ID token; the refresh token in hand stays valid until its
+  // own expiry.
+  const fresh: Tokens = { ...tokens, id_token: data.id_token, expires_at: Date.now() + data.expires_in * 1000 };
+  storeTokens(fresh);
+  return fresh;
+}
+
+/**
+ * The ID token for an API request, renewed when due. A session that can no longer be renewed
+ * ends: the page navigates to the landing page and the returned promise never settles, so the
+ * request waiting on it shows no error alert during the redirect.
+ */
+export async function requestToken(cfg: AppConfig, navigate: (url: string) => void = navigateTo): Promise<string> {
+  const tokens = await currentTokens(cfg);
+  if (tokens === null) {
+    endSession(cfg, navigate);
+    return new Promise<string>(() => {});
+  }
+  return tokens.id_token;
+}
 
 export function claims(idToken: string): { email: string } {
   const payload = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -34,13 +96,13 @@ export function claims(idToken: string): { email: string } {
 }
 
 /**
- * Resolves the current session: stored tokens, a fresh code exchange when returning from the
- * Hosted UI, or null when no sign-in is underway — the caller then shows the landing page and
- * starts the flow via redirectToLogin only on an explicit user action.
+ * Resolves the current session: stored or renewed tokens, a fresh code exchange when returning
+ * from the Hosted UI, or null when no sign-in is underway — the caller then shows the landing page
+ * and starts the flow via redirectToLogin only on an explicit user action.
  */
 export async function ensureSignedIn(cfg: AppConfig): Promise<Tokens | null> {
-  const stored: Tokens | null = JSON.parse(sessionStorage.getItem("tokens") || "null");
-  if (stored && isUnexpired(stored)) return stored;
+  const current = await currentTokens(cfg);
+  if (current !== null) return current;
   const params = new URLSearchParams(location.search);
   const code = params.get("code");
   if (code) return exchangeCode(cfg, code);
@@ -56,10 +118,24 @@ export function logoutUrl(cfg: AppConfig): string {
   return `${cfg.cognitoDomain}/logout?${params}`;
 }
 
-// Clearing local tokens alone is not enough: the Hosted UI session cookie would silently sign the
-// same Google account back in on the next visit, so sign-out must also hit Cognito's /logout.
+/**
+ * Ends the session everywhere it could continue: the stored tokens go, Cognito revokes the refresh
+ * token so a copy of it renews nothing, and /logout clears the Hosted UI session cookie, which
+ * would otherwise sign the same Google account straight back in. The tokens are already gone when
+ * another tab signed out first, leaving nothing to revoke.
+ */
 export function signOut(cfg: AppConfig, navigate: (url: string) => void = navigateTo): void {
-  sessionStorage.removeItem("tokens");
+  const tokens = storedTokens();
+  localStorage.removeItem(TOKENS_KEY);
+  if (tokens !== null) {
+    // keepalive lets the revocation finish after the page has navigated away.
+    void fetch(`${cfg.cognitoDomain}/oauth2/revoke`, {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: tokens.refresh_token, client_id: cfg.clientId }),
+    });
+  }
   navigate(logoutUrl(cfg));
 }
 
@@ -90,23 +166,9 @@ export function redirectToLogin(cfg: AppConfig, navigate: (url: string) => void 
 // Returns to the landing page instead of starting the Hosted UI round-trip here: Google's account
 // chooser goes stale minutes after it renders and rejects a late pick with a 400, so the round-trip
 // must start on the user's tap, not on a tab waking in the background.
-export function endSession(cfg: AppConfig, navigate: (url: string) => void = navigateTo): void {
-  sessionStorage.removeItem("tokens");
+function endSession(cfg: AppConfig, navigate: (url: string) => void): void {
+  localStorage.removeItem(TOKENS_KEY);
   navigate(cfg.redirectUri);
-}
-
-/**
- * Ends the session of a tab that returns to the foreground holding a token which expired while it
- * was away. Requests already carry their own 401 recovery; this closes the window before one is
- * made, so a user coming back to the app is not looking at a page whose every action is about to
- * bounce.
- */
-export function watchSession(
-  cfg: AppConfig, tokens: Tokens, navigate: (url: string) => void = navigateTo,
-): void {
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !isUnexpired(tokens)) endSession(cfg, navigate);
-  });
 }
 
 async function startLogin(cfg: AppConfig, navigate: (url: string) => void): Promise<void> {
@@ -126,7 +188,7 @@ async function startLogin(cfg: AppConfig, navigate: (url: string) => void): Prom
 }
 
 async function exchangeCode(cfg: AppConfig, code: string): Promise<Tokens> {
-  const response = await fetch(`${cfg.cognitoDomain}/oauth2/token`, {
+  const response = await fetch(tokenEndpoint(cfg), {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -148,7 +210,11 @@ async function exchangeCode(cfg: AppConfig, code: string): Promise<Tokens> {
     );
   }
   const data = await response.json();
-  const tokens: Tokens = { id_token: data.id_token, expires_at: Date.now() + data.expires_in * 1000 };
-  sessionStorage.setItem("tokens", JSON.stringify(tokens));
+  const tokens: Tokens = {
+    id_token: data.id_token,
+    refresh_token: data.refresh_token,
+    expires_at: Date.now() + data.expires_in * 1000,
+  };
+  storeTokens(tokens);
   return tokens;
 }

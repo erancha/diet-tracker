@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { alertMessage, ApiError, createApi } from "./api";
-import type { Tokens } from "./auth";
 import type { AppConfig } from "./config";
 
 const cfg: AppConfig = {
@@ -15,7 +14,7 @@ const cfg: AppConfig = {
   mealGapHours: 4,
 };
 
-const tokens: Tokens = { id_token: "token", expires_at: 0 };
+const tokens = async () => "token";
 
 describe("createApi", () => {
   afterEach(() => {
@@ -23,32 +22,15 @@ describe("createApi", () => {
     vi.restoreAllMocks();
   });
 
-  it("triggers re-authentication and never settles on a 401 under an expired token", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Unauthorized", { status: 401 })));
-    const onExpired = vi.fn();
+  it("sends the session's current token and surfaces a 401 as an ApiError", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("Unauthorized", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
 
-    const outcome = await Promise.race([
-      createApi(cfg, tokens, onExpired).getDays().then(() => "settled", () => "settled"),
-      new Promise((resolve) => setTimeout(() => resolve("pending"), 10)),
-    ]);
+    const err = await createApi(cfg, tokens).getDays().then(() => "resolved", (e: unknown) => e);
 
-    expect(outcome).toBe("pending");
-    expect(onExpired).toHaveBeenCalledOnce();
-  });
-
-  it("surfaces a 401 under a token still within its lifetime instead of re-authenticating", async () => {
-    const live: Tokens = { id_token: "token", expires_at: Date.now() + 3_600_000 };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Unauthorized", { status: 401 })));
-    const onExpired = vi.fn();
-
-    const outcome = await Promise.race([
-      createApi(cfg, live, onExpired).getDays().then(() => "resolved", (e: unknown) => e),
-      new Promise((resolve) => setTimeout(() => resolve("pending"), 10)),
-    ]);
-
-    expect(outcome).toBeInstanceOf(ApiError);
-    expect((outcome as ApiError).status).toBe(401);
-    expect(onExpired).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer token");
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(401);
   });
 
   it("sends an edited meal as a whole-meal PUT under the meal's own path", async () => {

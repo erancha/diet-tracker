@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createApi } from "./api";
-import { AuthError, claims, ensureSignedIn, redirectToLogin, signOut, watchSession } from "./auth";
+import { AuthError, claims, ensureSignedIn, redirectToLogin, requestToken, signOut } from "./auth";
 import { getConfig } from "./config";
 import { App } from "./components/App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -29,8 +29,7 @@ try {
       </StrictMode>,
     );
   } else {
-    const api = createApi(cfg, tokens);
-    watchSession(cfg, tokens);
+    const api = createApi(cfg, () => requestToken(cfg));
     const { email } = claims(tokens.id_token);
 
     root.render(

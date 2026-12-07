@@ -21,9 +21,11 @@ sequenceDiagram
     P-->>C: allowed, or an error that refuses the account
     C->>B: redirect to the app's address with Cognito's code
     B->>C: /oauth2/token with the code and the PKCE verifier
-    C-->>B: ID token
+    C-->>B: ID token and refresh token
     B->>A: request with the ID token as bearer
     A->>A: JWT authorizer checks issuer and audience
+    B->>C: an hour later, /oauth2/token with the refresh token
+    C-->>B: a new ID token
 ```
 
 ## How it works
@@ -40,15 +42,20 @@ sequenceDiagram
    refusal comes back to the app as an error redirect; the app shows it in Hebrew with the admin
    address to ask for access.
 4. **The app redeems Cognito's code for tokens.** Back on its own address with a one-time code,
-   the app posts the code and the PKCE verifier to `/oauth2/token`, keeps the ID token in
-   `sessionStorage` and drops the code from the address bar.
+   the app posts the code and the PKCE verifier to `/oauth2/token`, keeps the ID token and the
+   refresh token in `localStorage`, shared by every tab, and drops the code from the address bar.
 5. **Every API request carries the ID token.** The HTTP API's JWT authorizer accepts a token
    only when Cognito's pool issued it for this app's client; the handlers take the user id from
-   the `sub` claim and the address from `email`. The app keeps no refresh token: an expired
-   token returns it to its signed-out landing page.
-6. **Sign-out goes through Cognito.** It clears the stored token and opens
-   `<cognitoDomain>/logout`, since Cognito's own session cookie would otherwise sign the same
-   Google account straight back in.
+   the `sub` claim and the address from `email`.
+6. **The refresh token renews the ID token.** The ID token lasts an hour, Cognito's default. A
+   request that finds it within a minute of expiry first posts the refresh token to
+   `/oauth2/token` for a new one, so a session lasts as long as the refresh token, 30 days from
+   sign-in by Cognito's default. When Cognito refuses the refresh token, the app drops the stored
+   tokens and returns to its signed-out landing page.
+7. **Sign-out goes through Cognito.** It clears the stored tokens, revokes the refresh token at
+   `<cognitoDomain>/oauth2/revoke` and opens `<cognitoDomain>/logout`, since Cognito's own
+   session cookie would otherwise sign the same Google account straight back in. Every tab shares
+   the stored tokens, so signing out in one ends the others at their next request.
 
 The Cognito domain, the app client id and the API address reach the browser in
 `frontend/public/config.js`, which every backend deploy writes from the stacks' outputs.
