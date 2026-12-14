@@ -54,7 +54,8 @@
       {
         "id": "medium",
         "label": "מנה בינונית",
-        "percent": 80
+        "percent": 80,
+        "from_value": 3
       },
       {
         "id": "full",
@@ -731,6 +732,29 @@
       ],
       "derived": {
         "carbs": 3,
+        "meals": 1,
+        "vegetables": 0,
+        "eating_window": 0,
+        "fat": 0
+      },
+      "excluded": 0
+    },
+    {
+      "name": "a medium helping reaches below the offered grade",
+      "meals": [
+        {
+          "at": "2026-08-20T13:00:00+03:00",
+          "carbs_choice": "carb_grade_3",
+          "vegetables": false,
+          "fruit": false,
+          "additions": [],
+          "portion": "medium",
+          "second_source": null,
+          "fat_servings": 0
+        }
+      ],
+      "derived": {
+        "carbs": 2.4,
         "meals": 1,
         "vegetables": 0,
         "eating_window": 0,

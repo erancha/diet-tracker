@@ -46,6 +46,9 @@ def test_repo_config_loads_with_numeric_choices_and_threshold_rules():
     # it only from the threshold grade up.
     assert [p.percent for p in q.portions().options] == [60, 80, 100, 150]
     assert q.portions().from_value == 4
+    # Every helping but the small one reaches one grade further down.
+    assert [p.id for p in q.portions().options if q.portions().option_offered(p.id, 3)] == [
+        "medium", "full", "large"]
     # The helping a picker opens on is the one that charges the grade whole.
     assert q.portions().percent(q.portions().default) == 100
     assert q.addition_values() == {"sweet": 3, "alcohol": 3, "dry_alcohol": 3}

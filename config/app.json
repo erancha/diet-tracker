@@ -287,7 +287,8 @@
             {
               "id": "medium",
               "label": "מנה בינונית",
-              "percent": 80
+              "percent": 80,
+              "from_value": 3
             },
             {
               "id": "full",
