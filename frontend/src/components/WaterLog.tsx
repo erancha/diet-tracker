@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { clockTimeOf, minutesOfDay } from "../dates";
+import { clockTimeOf } from "../dates";
 import type { WaterEntry, WaterTarget } from "../types";
 import { Icon } from "./Icon";
+import { WaterChart, expectedCcAt } from "./WaterChart";
 
 // The tracker's water control: a toggle showing the day's recorded total, a bar of the amounts
-// one tap records, and under the bar the day's entries, each deletable, which the bar's list
-// control folds. Recording an amount leaves the bar and the list as they are, so several glasses
+// one tap records, and under the bar the day's entries, each deletable, beside a chart of the
+// total against the target; the bar's list control folds both. Recording an amount leaves the bar and the list as they are, so several glasses
 // are recorded in a row and each shows up in the list.
 // Recording is optional; the total it builds is what the close's water answer may not go below.
 // The total is measured against the day's target: the toggle turns red while it trails the amount
 // expected by the current minute, and the bar opens with the gap in cc.
-export function WaterLog({ amountsCc, target, isToday, entries, totalCc, onAdd, onDelete,
+export function WaterLog({ amountsCc, target, date, isToday, entries, totalCc, onAdd, onDelete,
                            pending }: {
   // The amounts the bar offers, in cc (app.json's water.amounts_cc).
   amountsCc: number[];
   target: WaterTarget;
+  // The day the entries belong to, "YYYY-MM-DD".
+  date: string;
   // An earlier day still open is held to the full target.
   isToday: boolean;
   entries: WaterEntry[];
@@ -79,34 +82,36 @@ export function WaterLog({ amountsCc, target, isToday, entries, totalCc, onAdd, 
               <Icon name="list" />
             </button>
           </div>
-          {open === "list" && (entries.length === 0 ? (
-            <p className="water-empty">לא נרשמה שתיה</p>
-          ) : (
-            <ul className="water-entries">
-              {entries.map((entry) => (
-                <li key={entry.id}>
-                  <span>{clockTimeOf(entry.at)}</span>
-                  <span>{entry.cc} סמ״ק</span>
-                  <button type="button" className="glyph" aria-label="מחיקה" disabled={pending}
-                          onClick={() => onDelete(entry.id)}>
-                    <Icon name="remove" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ))}
+          {open === "list" && (
+            <div className="water-body">
+              {entries.length === 0 ? (
+                <p className="water-empty">לא נרשמה שתיה</p>
+              ) : (
+                <ul className="water-entries">
+                  {entries.map((entry) => (
+                    <li key={entry.id}>
+                      <span>{clockTimeOf(entry.at)}</span>
+                      <span>{entry.cc} סמ״ק</span>
+                      <button type="button" className="glyph" aria-label="מחיקה"
+                              disabled={pending} onClick={() => onDelete(entry.id)}>
+                        <Icon name="remove" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <WaterChart entries={entries} target={target} date={date} now={now}
+                          isToday={isToday} />
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-// The cc the day's total should have reached by now, rounded to the cc: none before start, all of
-// the target from end, and in between in proportion to the minutes elapsed. An earlier day is
-// past its end whatever the clock reads.
+// The cc the day's total should have reached by now. An earlier day is past its end whatever the
+// clock reads.
 export function expectedWaterCc(now: Date, isToday: boolean, target: WaterTarget): number {
-  const start = minutesOfDay(target.start);
-  const elapsed = isToday ? now.getHours() * 60 + now.getMinutes() - start : Infinity;
-  const share = Math.min(Math.max(elapsed / (minutesOfDay(target.end) - start), 0), 1);
-  return Math.round(target.cc * share);
+  return expectedCcAt(isToday ? now.getHours() * 60 + now.getMinutes() : Infinity, target);
 }

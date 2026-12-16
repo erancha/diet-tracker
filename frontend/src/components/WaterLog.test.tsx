@@ -12,8 +12,9 @@ const ENTRIES = [
 afterEach(cleanup);
 
 function renderLog(overrides: Partial<Parameters<typeof WaterLog>[0]> = {}) {
-  const props = { amountsCc: AMOUNTS, target: TARGET, isToday: true, entries: ENTRIES, totalCc: 830, onAdd: vi.fn(),
-                  onDelete: vi.fn(), pending: false, ...overrides };
+  const props = { amountsCc: AMOUNTS, target: TARGET, date: "2026-08-20", isToday: true,
+                  entries: ENTRIES, totalCc: 830, onAdd: vi.fn(), onDelete: vi.fn(), pending: false,
+                  ...overrides };
   render(<WaterLog {...props} />);
   return props;
 }
@@ -86,6 +87,14 @@ describe("WaterLog", () => {
     fireEvent.click(within(screen.getAllByRole("listitem")[1]).getByRole("button", { name: "מחיקה" }));
     expect(onDelete).toHaveBeenCalledExactlyOnceWith("b");
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("charts the day's water against the target beside the list, folding with it", () => {
+    renderLog();
+    openPanel();
+    expect(screen.getByRole("img", { name: "שתיה מול היעד" })).toBeInTheDocument();
+    fireEvent.click(listControl());
+    expect(screen.queryByRole("img", { name: "שתיה מול היעד" })).toBeNull();
   });
 
   it("says so when the list has nothing to show", () => {

@@ -596,7 +596,7 @@ export function DayTracker({ questionnaire, treatDay, day, expandLabels, isToday
                                 day takes more. */}
                             {!closed && !breakdownShown && (
                               <WaterLog amountsCc={waterAmountsCc} target={waterTarget} isToday={isToday}
-                                        entries={day.water.entries}
+                                        date={day.date} entries={day.water.entries}
                                         totalCc={day.water.total_cc} onAdd={onAddWater}
                                         onDelete={onDeleteWater} pending={waterPending} />
                             )}

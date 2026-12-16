@@ -680,6 +680,20 @@ main:not(.intro-0, .intro-1, .intro-2, .intro-3, .intro-4) .weight .section-togg
                     align-items: center; }
 .water-entries .glyph { --btn-fg: #8a8a8a; justify-self: end; }
 .water-empty { margin: 0.4rem 0 0; font-size: calc(1rem - 2px); color: var(--muted-text); }
+/* The entries and the chart share the card under the bar, the chart on the page's far side. */
+.water-body { display: flex; gap: 0.5rem; }
+/* The chart's box stretches to the list's height and the chart is drawn to fill it; the chart
+   lies over the box rather than in its flow, so it cannot itself hold the box taller. Time and
+   litre labels read left to right whatever the page's direction. */
+.water-chart { position: relative; direction: ltr; flex: none; margin-top: 0.4rem; }
+.water-chart svg { position: absolute; inset-block-start: 0; inset-inline-start: 0; }
+.water-chart .grid { stroke: #eee; }
+.water-chart .tick { font-size: 10px; fill: var(--muted-text); }
+.water-chart .expected { fill: none; stroke: var(--danger); stroke-width: 1.5;
+                         stroke-dasharray: 5 4; }
+.water-chart .actual { fill: none; stroke: #1976d2; stroke-width: 2; stroke-linejoin: round; }
+.water-chart .gap { stroke: var(--danger); stroke-width: 1.5; }
+.water-chart .now { fill: #1976d2; }
 /* On a phone the controls wrap under the title, and this keeps them off the dashboard line. */
 .day-tracker > .section-header { margin-bottom: 0.75rem; }
 /* Lifted into the tracker's title row, the folded toggle sits on that row's baseline, 6px under
