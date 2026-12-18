@@ -1,15 +1,16 @@
 /**
  * The signed-out screen, laid out like every Google sign-in landing page of this author's apps
  * (the shared styles/landing.css): one card holding the tab's icon, the app name, a tagline and
- * the running build, a short pitch and three numbered steps, a "יותר" toggle that adds the details,
- * and the sign-in button with its explanation; under the card, links to the demo, a WhatsApp
- * invite and the source. The details carry the four שכפ"צ habits with their daily targets.
+ * the running build, a one-line pitch and three numbered steps, a "יותר" toggle that adds the
+ * details, and the sign-in button with its explanation, whose line ends on the demo link so a
+ * phone's first screen shows it; under the card, links to a WhatsApp invite and the source. The
+ * details carry the chat and the four שכפ"צ habits with their daily targets.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { APP_TITLE } from "../appTitle";
 import { whatsAppInviteUrl } from "../invite";
-import { demoFlashClass } from "./demoFlash";
+import { isFirstLandingVisit } from "./landingVisit";
 import { SignInReasons } from "./SignInReasons";
 
 // The carb-grade ladder, published beside the app from frontend/public.
@@ -54,12 +55,16 @@ export function Landing({ onSignIn, chatAvailable }: {
     if (toggle?.getAttribute("aria-expanded") === "false") setExpanded(false);
   };
   const [explained, setExplained] = useState(false);
-  const pitch: ReactNode[] = [
+  // One line above the steps, so the card stays short enough for a phone's first screen to reach
+  // the demo link at the end of the sign-in question's line.
+  const pitch = (
     <>
       <strong>ארבעה הרגלים פשוטים, שכפ"צ:</strong> <strong>ש</strong>תיה, <strong>כ</strong>מות
       ירקות, <strong>פ</strong>תיחת חלון אכילה ו<strong>צ</strong>מצום ארוחות. האפליקציה עוזרת
       לשמור עליהם יום אחרי יום, <strong>עם תזכורת במייל</strong> כשיום לא נסגר ולשקילה השבועית.
-    </>,
+    </>
+  );
+  const details: ReactNode[] = [
     ...(chatAvailable
       ? [
         <>
@@ -68,8 +73,6 @@ export function Landing({ onSignIn, chatAvailable }: {
         </>,
       ]
       : []),
-  ];
-  const details: ReactNode[] = [
     <>
       היעדים היומיים: <strong>ש</strong>תיית מים, 2.5 ליטר ומעלה; <strong>כ</strong>מות ירקות,
       בשתי ארוחות לפחות; <strong>פ</strong>תיחת חלון אכילה, עד 12 שעות מהארוחה הראשונה ועד
@@ -90,7 +93,7 @@ export function Landing({ onSignIn, chatAvailable }: {
       : []),
   ];
   return (
-    <main className="landing">
+    <main className={isFirstLandingVisit() ? "landing landing-first-visit" : "landing"}>
       <div className="landing-card" onClick={foldOnExplain}>
         <h1 className="app-heading">
           {/* The same file as the tab's icon, so the two cannot drift apart; decorative. */}
@@ -99,7 +102,7 @@ export function Landing({ onSignIn, chatAvailable }: {
         {/* Siblings of the heading, so the heading's accessible name stays the bare title. */}
         <p className="app-tagline landing-flash">יומן ארוחות בלי ספירת קלוריות</p>
         <p className="app-version">גירסה {__APP_VERSION__}, {__APP_COMMIT_DATE__}</p>
-        {pitch.map((line, i) => <p key={i} className="landing-pitch">{line}</p>)}
+        <p className="landing-pitch">{pitch}</p>
         <ol className="landing-steps">
           {STEPS.map((step) => (
             <li key={step.title}>
@@ -112,7 +115,7 @@ export function Landing({ onSignIn, chatAvailable }: {
             {details.map((detail, i) => <li key={i}>{detail}</li>)}
           </ul>
         )}
-        <button type="button" className="landing-more landing-flash" aria-expanded={expanded}
+        <button type="button" className="landing-more" aria-expanded={expanded}
                 onClick={() => setExpanded(!expanded)}>
           {expanded ? "פחות" : "יותר"}
         </button>
@@ -123,16 +126,17 @@ export function Landing({ onSignIn, chatAvailable }: {
             <span className="sign-in-mark" aria-hidden="true">G</span>
             התחברות עם Google
           </button>
-          <SignInReasons open={explained} onOpenChange={setExplained} />
+          <SignInReasons open={explained} onOpenChange={setExplained} beside={
+            // The demo is this site's own page: its tab keeps the tie to this one.
+            <a href={DEMO_PATH} className="demo-link landing-flash" target="_blank" rel="opener"
+               title={DEMO_HINT}>
+              <LinkMark mark={DEMO_MARK} />
+              הדגמה
+            </a>
+          } />
         </div>
       </div>
       <footer className="landing-links">
-        {/* The demo is this site's own page: its tab keeps the tie to this one. */}
-        <a href={DEMO_PATH} className={`landing-flash ${demoFlashClass() ?? ""}`} target="_blank" rel="opener"
-           title={DEMO_HINT}>
-          <LinkMark mark={DEMO_MARK} />
-          הדגמה
-        </a>
         {/* A visitor is not the developer, so the invite speaks as a received recommendation. */}
         <a href={whatsAppInviteUrl(false)} target="_blank" rel="noreferrer">
           <LinkMark mark={INVITE_MARK} />

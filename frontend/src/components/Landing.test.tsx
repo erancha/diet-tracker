@@ -22,13 +22,15 @@ describe("Landing", () => {
     );
   });
 
-  it("pitches the four habits with their reminders, then the chat, then three numbered steps", () => {
+  it("pitches the four habits in one opening line, then three numbered steps", () => {
     const { container } = render(<Landing onSignIn={() => {}} chatAvailable />);
 
+    // One line above the steps keeps the card short enough for a phone's first screen to reach
+    // the demo link.
     const pitch = [...container.querySelectorAll(".landing-pitch")];
-    expect(pitch).toHaveLength(2);
+    expect(pitch).toHaveLength(1);
     expect(pitch[0]).toHaveTextContent(/שכפ"צ.*עם תזכורת במייל כשיום לא נסגר ולשקילה השבועית\./);
-    expect(pitch[1]).toHaveTextContent(/מה לאכול בארוחה הבאה/);
+    expect(screen.queryByText(/עוזר AI/)).not.toBeInTheDocument();
     const steps = [...container.querySelectorAll(".landing-steps > li")];
     expect(steps.map((step) => step.querySelector("strong")?.textContent)).toEqual([
       "רושמים כל ארוחה כשאוכלים אותה",
@@ -38,13 +40,11 @@ describe("Landing", () => {
   });
 
   it("withholds the chat where no answering service is configured", async () => {
-    const { container } = render(<Landing onSignIn={() => {}} chatAvailable={false} />);
-
-    expect(container.querySelectorAll(".landing-pitch")).toHaveLength(1);
-    expect(screen.queryByText(/עוזר AI/)).not.toBeInTheDocument();
+    render(<Landing onSignIn={() => {}} chatAvailable={false} />);
 
     await userEvent.click(screen.getByRole("button", { name: "יותר" }));
 
+    expect(screen.queryByText(/עוזר AI/)).not.toBeInTheDocument();
     expect(screen.queryByText(/צ'אט/)).not.toBeInTheDocument();
   });
 
@@ -57,6 +57,8 @@ describe("Landing", () => {
     await userEvent.click(more);
 
     const details = container.querySelector(".landing-card > .landing-details")!;
+    // The chat opens the details, which the card keeps folded so a phone reaches the demo link.
+    expect(details.querySelector("li")).toHaveTextContent(/^עוזר AI.*מה לאכול בארוחה הבאה\.$/);
     expect(details).toHaveTextContent(/2\.5 ליטר/);
     expect(details).toHaveTextContent(/עד 12 שעות/);
     expect(screen.getByRole("link", { name: "פחמימות / קמחים / סוכרים" }))
@@ -81,24 +83,52 @@ describe("Landing", () => {
     expect(more).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("links to the demo, the WhatsApp invite and the source under the card", () => {
+  it("links to the demo inside the card, on the line of the sign-in question", () => {
+    render(<Landing onSignIn={() => {}} chatAvailable />);
+
+    const demo = screen.getByRole("link", { name: "הדגמה" });
+    // On the sign-in question's line, where a phone's first screen shows it.
+    const why = screen.getByRole("button", { name: WHY });
+    expect(demo.parentElement).toBe(why.parentElement);
+    expect(demo).toHaveClass("demo-link", "landing-flash");
+    expect(demo).toHaveAttribute("href", "demo.html");
+    expect(demo).toHaveAttribute("target", "_blank");
+    expect(demo).toHaveAttribute("rel", "opener");
+    expect(demo.querySelector(".link-mark")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("gives up the demo link's place to the close button while the explanation is open", async () => {
+    render(<Landing onSignIn={() => {}} chatAvailable />);
+
+    await userEvent.click(screen.getByRole("button", { name: WHY }));
+
+    expect(screen.queryByRole("link", { name: "הדגמה" })).not.toBeInTheDocument();
+  });
+
+  it("links to the WhatsApp invite and the source under the card", () => {
     const { container } = render(<Landing onSignIn={() => {}} chatAvailable />);
 
     const footer = container.querySelector("main.landing > footer.landing-links")!;
     const links = [...footer.querySelectorAll("a")];
     expect(links.map((link) => link.textContent)).toEqual([
-      "▶️הדגמה", "💬הזמנת חברים ב-WhatsApp", "קוד המקור ב-GitHub",
+      "💬הזמנת חברים ב-WhatsApp", "קוד המקור ב-GitHub",
     ]);
-    const [demo, invite, source] = links;
-    expect(demo).toHaveAttribute("href", "demo.html");
-    expect(demo).toHaveAttribute("rel", "opener");
-    expect(demo.querySelector(".link-mark")).toHaveAttribute("aria-hidden", "true");
+    const [invite, source] = links;
     expect(invite.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/\?text=/);
     expect(invite.getAttribute("href")).toContain(encodeURIComponent("קיבלתי המלצה"));
     expect(invite).toHaveAttribute("rel", "noreferrer");
     expect(source).toHaveAttribute("href", "https://github.com/erancha/diet-tracker");
     expect(source).toHaveAttribute("rel", "noreferrer");
     for (const link of links) expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("marks a browser's first visit on the page, which orders its flashes", () => {
+    const { container } = render(<Landing onSignIn={() => {}} chatAvailable />);
+
+    // The first render of the test run is this browser's first visit to the landing page.
+    expect(container.querySelector("main.landing")).toHaveClass("landing-first-visit");
+    // The details toggle does not flash; only the demo link and the sign-in button do.
+    expect(screen.getByRole("button", { name: "יותר" })).not.toHaveClass("landing-flash");
   });
 
   it("signs in through the handler it is given, from our own Google button", async () => {

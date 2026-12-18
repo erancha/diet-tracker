@@ -3,9 +3,11 @@
  * with Google is safe for a visitor who does not know this app, ending with a link to Google's own
  * account of it. The landing owns whether it is open, since the sign-in area frames itself while it
  * is. A close button at the end of the toggle's line closes it too, and the link marks that it
- * opens a new tab, so it is not taken for the way out.
+ * opens a new tab, so it is not taken for the way out. While it is closed, the end of the toggle's
+ * line holds beside, what the landing places there.
  */
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 
 // Google's help page "How Sign in with Google helps you share data safely". It carries no
 // language parameter, so Google answers in the visitor's own language.
@@ -36,9 +38,10 @@ const POINTS: [lead: string, rest: string][] = [
   ],
 ];
 
-export function SignInReasons({ open, onOpenChange }: {
+export function SignInReasons({ open, onOpenChange, beside }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  beside?: ReactNode;
 }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const text = useRef<HTMLDivElement>(null);
@@ -53,6 +56,7 @@ export function SignInReasons({ open, onOpenChange }: {
                 onClick={() => onOpenChange(!open)}>
           {WHY}
         </button>
+        {!open && beside}
         {open && (
           <button type="button" className="sign-in-why-close" aria-label={CLOSE}
                   onClick={() => {
