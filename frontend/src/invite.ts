@@ -8,7 +8,7 @@ const PITCH_PARAGRAPHS = [
     " עליך בתלם.",
 ];
 
-// Closes the last pitch paragraph and leads into the app's address on the line under it.
+// A paragraph of its own, leading into the app's address on the line under it.
 const FREE_CALL = "🎁 השימוש בחינם:";
 // The line leading into the demo's address, which needs no sign-in.
 const DEMO_CALL = "▶️ יש גם הדגמה קצרה, בלי להירשם:";
@@ -27,8 +27,8 @@ export function whatsAppInviteUrl(developedBySender: boolean): string {
   const paragraphs = [
     `היי! 👋 ${opening} אפליקציה חינמית למעקב תזונה: במקום לספור קלוריות, שומרים על 4 הרגלים` +
       " פשוטים ובריאים.",
-    ...PITCH_PARAGRAPHS.slice(0, -1),
-    `${PITCH_PARAGRAPHS.at(-1)} ${FREE_CALL}\n${origin}`,
+    ...PITCH_PARAGRAPHS,
+    `${FREE_CALL}\n${origin}`,
     `${DEMO_CALL}\n${origin}${DEMO_PATH}`,
   ];
   const message = paragraphs.join("\n\n");

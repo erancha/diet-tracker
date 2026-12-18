@@ -38,7 +38,7 @@ describe("whatsAppInviteUrl", () => {
     for (const paragraph of paragraphs.slice(0, -2)) expect(paragraph).not.toContain("\n");
     const [signUp, demo] = paragraphs.slice(-2).map((paragraph) => paragraph.split("\n"));
     expect(signUp).toHaveLength(2);
-    expect(signUp[0]).toMatch(/^🤖 .* 🎁 השימוש בחינם:$/);
+    expect(signUp[0]).toBe("🎁 השימוש בחינם:");
     expect(signUp[1]).toBe(window.location.origin);
     expect(demo).toEqual([
       "▶️ יש גם הדגמה קצרה, בלי להירשם:", `${window.location.origin}/demo.html`,
